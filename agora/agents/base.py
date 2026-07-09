@@ -1,19 +1,29 @@
 """
-Agent 基类
+Agent 基类 v2 — 事件驱动的自主循环
 
-每个 Agent 是独立的自主实体，拥有：
-- identity: 角色身份（architect/coach/companion）
-- llm: LLM 客户端
-- memory: 短期+长期记忆
-- tools: 可用工具集
-- system_prompt: 角色人格 Prompt
+每个 Agent 是一个独立的异步实体：
+- 有自己的状态机（IDLE → OBSERVING → THINKING → ACTING → DONE）
+- 持续运行循环：从 Bus 拉事件 → 思考 → 行动 → 发布结果
+- 通过 exit_condition 判断本轮是否完成
+- 持有 TurnToken 时才能发言
+
+状态流转：
+IDLE → (收到相关事件) → OBSERVING → THINKING → ACTING → (exit_condition met) → DONE
+                                                    ↑                          │
+                                                    └──── (not done) ──────────┘
 """
 
+from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional, Callable, Any
 from enum import Enum
 import json
+import time
 
+
+# ═══════════════════════════════════════════════════
+# Enums & Data
+# ═══════════════════════════════════════════════════
 
 class AgentRole(str, Enum):
     ARCHITECT = "architect"
@@ -21,21 +31,69 @@ class AgentRole(str, Enum):
     COMPANION = "companion"
 
 
+class AgentState(str, Enum):
+    IDLE = "idle"             # 等待相关事件
+    OBSERVING = "observing"   # 收到事件，正在理解
+    THINKING = "thinking"     # 分析上下文，决定行动
+    ACTING = "acting"         # 执行行动（发言/工具调用）
+    WAITING = "waiting"       # 等待工具结果
+    DONE = "done"             # 本轮完成
+    INTERRUPTED = "interrupted"  # 被用户打断
+
+
+class EventType(str, Enum):
+    USER_MESSAGE = "user_message"        # 用户发言
+    AGENT_SPEECH = "agent_speech"        # 其他 Agent 发言
+    TOOL_RESULT = "tool_result"          # 工具调用结果
+    TURN_START = "turn_start"            # 新一轮开始
+    TURN_END = "turn_end"                # 一轮结束
+    INTERRUPT = "interrupt"              # 用户打断
+    STAGE_CHANGE = "stage_change"        # 教学阶段切换
+
+
+@dataclass
+class Event:
+    """Bus 上的一个事件"""
+    type: EventType
+    source: str                     # user / architect / coach / companion / system
+    content: str = ""
+    metadata: dict = field(default_factory=dict)
+    timestamp: float = field(default_factory=time.time)
+
+
+@dataclass
+class Action:
+    """Agent 决定采取的行动"""
+    type: str                       # "speak" | "tool_call" | "wait" | "done"
+    content: str = ""               # 发言内容
+    tool_name: str = ""             # 工具名称
+    tool_args: dict = field(default_factory=dict)
+    reasoning: str = ""             # 内部推理（verbose 模式展示）
+
+
+@dataclass
+class TurnToken:
+    """发言权令牌"""
+    holder: Optional[AgentRole] = None
+    queue: list[AgentRole] = field(default_factory=list)
+    locked: bool = False            # 用户发言时锁定
+
+
 @dataclass
 class Tool:
     """Agent 可调用的工具"""
     name: str
     description: str
-    parameters: dict  # JSON Schema
-    handler: Callable  # 实际执行函数
+    parameters: dict
+    handler: Callable
 
 
 @dataclass
 class AgentMemory:
-    """Agent 的记忆"""
-    short_term: list[dict] = field(default_factory=list)   # 最近 N 轮对话
-    long_term: dict[str, Any] = field(default_factory=dict)  # 持久化知识（BKT分数、偏好等）
-    max_short_term: int = 20
+    """Agent 记忆"""
+    short_term: list[dict] = field(default_factory=list)
+    long_term: dict[str, Any] = field(default_factory=dict)
+    max_short_term: int = 30
 
     def add(self, role: str, content: str):
         self.short_term.append({"role": role, "content": content})
@@ -45,154 +103,253 @@ class AgentMemory:
     def recent(self, n: int = 10) -> list[dict]:
         return self.short_term[-n:]
 
-    def to_openai_messages(self) -> list[dict]:
-        return self.short_term.copy()
 
+# ═══════════════════════════════════════════════════
+# Base Agent
+# ═══════════════════════════════════════════════════
 
-@dataclass
 class Agent:
-    """自主 Agent 基类"""
-    role: AgentRole
-    name: str
-    system_prompt: str
-    llm: Any  # LLM 客户端（需实现 chat(messages, tools) -> response）
-    memory: AgentMemory = field(default_factory=AgentMemory)
-    tools: list[Tool] = field(default_factory=list)
-    temperature: float = 0.7
-    verbose: bool = False
+    """自主 Agent 基类 v2"""
 
-    def think(self, context: dict) -> dict:
+    def __init__(
+        self,
+        role: AgentRole,
+        name: str,
+        system_prompt: str,
+        llm: Any = None,
+        tools: list[Tool] | None = None,
+        memory: AgentMemory | None = None,
+        temperature: float = 0.7,
+        verbose: bool = False,
+        max_turns_per_round: int = 3,  # 每轮最多发言+工具调用次数
+    ):
+        self.role = role
+        self.name = name
+        self.system_prompt = system_prompt
+        self.llm = llm
+        self.tools = tools or []
+        self.memory = memory or AgentMemory()
+        self.temperature = temperature
+        self.verbose = verbose
+        self.max_turns_per_round = max_turns_per_round
+
+        self.state = AgentState.IDLE
+        self.pending_events: list[Event] = []
+        self.current_context: dict = {}
+        self.turn_count = 0
+
+        # 注册在 Bus 上（由 Bus 设置）
+        self.bus: Optional["MessageBus"] = None
+
+    # ── 公共 API ──
+
+    def on_event(self, event: Event):
+        """收到事件（由 Bus 调用）"""
+        self.pending_events.append(event)
+        if self.state == AgentState.IDLE:
+            self.state = AgentState.OBSERVING
+
+    def has_work(self) -> bool:
+        """是否有待处理的工作（事件或进行中的思考）"""
+        if self.state in (AgentState.DONE, AgentState.INTERRUPTED):
+            return False
+        if self.state in (AgentState.THINKING, AgentState.ACTING, AgentState.WAITING):
+            return True
+        return len(self.pending_events) > 0
+
+    def step(self) -> Optional[Action]:
         """
-        Agent 自主思考：决定是否发言、说什么、调什么工具。
-        
-        返回:
-        {
-            "should_speak": bool,
-            "content": str | None,
-            "tool_calls": [{"name": str, "args": dict}] | None,
-            "reasoning": str  # 内部推理（verbose 模式展示）
-        }
+        执行一步 Agent 循环。
+        由 Bus 在 Agent 持有 TurnToken 时调用。
+
+        返回 Action 或 None（表示仍在思考/等待）。
         """
-        # 构建消息
+        if self.state == AgentState.DONE or self.state == AgentState.INTERRUPTED:
+            return None
+
+        if self.state == AgentState.OBSERVING:
+            return self._observe()
+        elif self.state == AgentState.THINKING:
+            return self._think()
+        elif self.state == AgentState.WAITING:
+            return self._process_tool_results()
+
+        return None
+
+    def reset_for_turn(self):
+        """新一轮开始时的重置"""
+        self.state = AgentState.IDLE
+        self.pending_events.clear()
+        self.turn_count = 0
+
+    # ── 内部循环步骤 ──
+
+    def _observe(self) -> Optional[Action]:
+        """观察阶段：整合事件流，决定是否值得思考"""
+        if not self.pending_events:
+            self.state = AgentState.IDLE
+            return None
+
+        # 检查是否有用户打断
+        if any(e.type == EventType.INTERRUPT for e in self.pending_events):
+            self.state = AgentState.INTERRUPTED
+            self.pending_events.clear()
+            return None
+
+        # 过滤相关事件
+        relevant = self._filter_relevant(self.pending_events)
+        self.pending_events.clear()
+
+        if not relevant:
+            self.state = AgentState.DONE
+            return None
+
+        # 记录到记忆
+        for e in relevant:
+            if e.type in (EventType.USER_MESSAGE, EventType.AGENT_SPEECH):
+                self.memory.add(e.source, e.content)
+
+        self.state = AgentState.THINKING
+        return None  # 思考阶段不返回 Action
+
+    def _think(self) -> Action:
+        """思考阶段：分析上下文，做出决策"""
+        self.turn_count += 1
+
+        # 检查是否超过本轮最大轮次
+        if self.turn_count > self.max_turns_per_round:
+            self.state = AgentState.DONE
+            return Action(type="done", reasoning="max turns reached")
+
+        # 检查 exit condition
+        if self._exit_condition():
+            self.state = AgentState.DONE
+            return Action(type="done", reasoning="exit condition met")
+
+        # 构建上下文
+        context = self._build_context()
+
+        # 有 LLM → 真实调用
+        if self.llm and self.llm.config.provider != "mock":
+            action = self._llm_think(context)
+            if action.type == "tool_call":
+                self.state = AgentState.WAITING
+                result = self._execute_tool(action.tool_name, action.tool_args)
+                self.pending_events.append(Event(
+                    type=EventType.TOOL_RESULT,
+                    source=self.role.value,
+                    content=json.dumps(result, ensure_ascii=False),
+                    metadata={"tool": action.tool_name, "result": result},
+                ))
+            else:
+                self.state = AgentState.DONE  # 发言/done后本轮完成
+            return action
+
+        # 无 LLM → fallback
+        action = self._fallback_think(context)
+        if action.type == "speak":
+            self.state = AgentState.DONE  # 发言后本轮完成
+        elif action.type == "tool_call":
+            result = self._execute_tool(action.tool_name, action.tool_args)
+            self.pending_events.append(Event(
+                type=EventType.TOOL_RESULT,
+                source=self.role.value,
+                content=json.dumps(result, ensure_ascii=False),
+                metadata={"tool": action.tool_name, "result": result},
+            ))
+            self.state = AgentState.WAITING
+        else:
+            self.state = AgentState.DONE
+        return action
+
+    def _process_tool_results(self) -> Action:
+        """处理工具调用结果，决定下一步"""
+        tool_events = [e for e in self.pending_events if e.type == EventType.TOOL_RESULT]
+        self.pending_events = [e for e in self.pending_events if e.type != EventType.TOOL_RESULT]
+
+        if tool_events:
+            self.memory.add("system", f"[工具结果] {tool_events[0].content[:500]}")
+
+        self.state = AgentState.THINKING
+        return self._think()  # 重新思考
+
+    # ── LLM 调用 ──
+
+    def _llm_think(self, context: dict) -> Action:
+        """通过 LLM 决策"""
         messages = [{"role": "system", "content": self._build_system_prompt(context)}]
-        messages += self.memory.to_openai_messages()
+        messages += self.memory.recent(15)
 
-        # 添加当前上下文
         context_msg = self._build_context_message(context)
         if context_msg:
             messages.append(context_msg)
 
-        # 调用 LLM
-        tool_schemas = self._tool_schemas() if self.tools else None
+        tool_schemas = self._tool_schemas()
 
-        if self.llm and self.llm.config.provider != "mock":
-            try:
-                response = self.llm.chat(
-                    messages=messages,
-                    tools=tool_schemas,
-                    temperature=self.temperature,
+        try:
+            response = self.llm.chat(
+                messages=messages,
+                tools=tool_schemas,
+                temperature=self.temperature,
+            )
+            msg = response.choices[0].message
+
+            if hasattr(msg, 'tool_calls') and msg.tool_calls:
+                tc = msg.tool_calls[0]
+                return Action(
+                    type="tool_call",
+                    tool_name=tc.function.name,
+                    tool_args=json.loads(tc.function.arguments),
+                    reasoning=msg.content or "",
                 )
-                parsed = self._parse_response(response)
-                # LLM 返回空内容且无工具调用时，走 fallback
-                if not parsed.get("content") and not parsed.get("tool_calls"):
-                    return self._fallback_think(context)
-                return parsed
-            except Exception as e:
-                if self.verbose:
-                    print(f"[{self.role}] LLM error: {e}")
+            elif msg.content:
+                return Action(type="speak", content=msg.content, reasoning="LLM response")
+            else:
                 return self._fallback_think(context)
+        except Exception as e:
+            if self.verbose:
+                print(f"[{self.role}] LLM error: {e}")
+            return self._fallback_think(context)
 
-        # 无 LLM 或 mock 模式时的 fallback
-        return self._fallback_think(context)
-
-    def act(self, context: dict) -> list[dict]:
-        """
-        Agent 执行一轮完整的 思考→决策→行动 循环。
-        返回: 一组消息（可能包含多次 tool_call + 最终回复）
-        """
-        thought = self.think(context)
-        if self.verbose:
-            print(f"[{self.role}] reasoning: {thought.get('reasoning', '')[:200]}")
-
-        results = []
-
-        # 1. 执行工具调用
-        if thought.get("tool_calls"):
-            for tc in thought["tool_calls"]:
-                tool_result = self._execute_tool(tc["name"], tc["args"])
-                results.append({
-                    "role": self.role.value,
-                    "type": "tool_call",
-                    "tool": tc["name"],
-                    "args": tc["args"],
-                    "result": tool_result,
-                })
-                if self.verbose:
-                    print(f"[{self.role}] tool: {tc['name']}({tc['args']}) → {str(tool_result)[:100]}")
-
-        # 2. 发言
-        if thought.get("should_speak") and thought.get("content"):
-            msg = {
-                "role": self.role.value,
-                "type": "speak",
-                "content": thought["content"],
-            }
-            results.append(msg)
-            self.memory.add(self.role.value, thought["content"])
-
-        return results
-
-    def observe(self, message: dict):
-        """观察其他 Agent 或用户的发言"""
-        self.memory.add(message.get("role", "system"), message.get("content", ""))
-
-    # ── 子类覆盖 ──
+    # ── 子类可覆盖的钩子 ──
 
     def _build_system_prompt(self, context: dict) -> str:
-        """构建当前上下文的 system prompt（子类覆盖）"""
         return self.system_prompt
 
     def _build_context_message(self, context: dict) -> Optional[dict]:
-        """构建注入到 messages 的上下文信息"""
         return None
 
-    def _parse_response(self, llm_response: any) -> dict:
-        """解析 LLM 返回的结构化响应"""
-        # 默认处理 OpenAI 格式的响应
-        try:
-            msg = llm_response.choices[0].message
-            return {
-                "should_speak": bool(msg.content),
-                "content": msg.content,
-                "tool_calls": [
-                    {"name": tc.function.name, "args": json.loads(tc.function.arguments)}
-                    for tc in (msg.tool_calls or [])
-                ] if hasattr(msg, 'tool_calls') and msg.tool_calls else None,
-                "reasoning": msg.content[:200] if msg.content else "",
-            }
-        except Exception:
-            return {"should_speak": False, "content": None, "tool_calls": None, "reasoning": ""}
+    def _build_context(self) -> dict:
+        """融合 current_context + pending_events 为决策上下文"""
+        ctx = {**self.current_context}
+        ctx["pending_event_count"] = len(self.pending_events)
+        ctx["turn_count"] = self.turn_count
+        ctx["memory_len"] = len(self.memory.short_term)
+        return ctx
 
-    def _fallback_think(self, context: dict) -> dict:
-        """无 LLM 时的 fallback 逻辑（子类覆盖）"""
-        return {"should_speak": False, "content": None, "tool_calls": None, "reasoning": "no LLM"}
+    def _filter_relevant(self, events: list[Event]) -> list[Event]:
+        """子类覆盖：哪些事件与自己相关"""
+        return events
+
+    def _exit_condition(self) -> bool:
+        """子类覆盖：本轮是否已完成"""
+        return self.turn_count >= self.max_turns_per_round
+
+    def _fallback_think(self, context: dict) -> Action:
+        """无 LLM 时的决策（子类覆盖）"""
+        return Action(type="done", reasoning="no fallback")
+
+    # ── 工具 ──
 
     def _tool_schemas(self) -> list[dict]:
-        """生成 OpenAI function-calling 格式的工具 schema"""
         return [
-            {
-                "type": "function",
-                "function": {
-                    "name": t.name,
-                    "description": t.description,
-                    "parameters": t.parameters,
-                }
-            }
+            {"type": "function", "function": {
+                "name": t.name, "description": t.description, "parameters": t.parameters,
+            }}
             for t in self.tools
         ]
 
     def _execute_tool(self, name: str, args: dict) -> Any:
-        """执行工具调用"""
         for t in self.tools:
             if t.name == name:
                 try:

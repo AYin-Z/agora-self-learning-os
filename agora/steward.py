@@ -9,6 +9,7 @@
 - BKT 追踪每个知识点的掌握概率
 """
 
+import json
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -189,17 +190,32 @@ class Steward:
         }
 
         # ── 通过 Bus 调度 Agent ──
-        responses = self.bus.dispatch(user_message, context)
+        turn = self.bus.run_turn(user_message, context)
+
+        # 收集响应
+        all_responses = []
+        # 需要反向映射：action 没有 direct role，从 token history 推断
+        for action in turn.speeches:
+            all_responses.append({
+                "content": action.content,
+                "type": "speak",
+                "reasoning": action.reasoning,
+            })
+        for action in turn.tool_calls:
+            all_responses.append({
+                "type": "tool_call",
+                "tool": action.tool_name,
+                "content": json.dumps(action.tool_args),
+            })
 
         # ── 状态机 guardrail ──
-        # 检查助教的 evaluate_answer 结果
+        # 检查助教的 evaluate_answer 工具调用
         answer_eval = None
-        for r in responses:
-            if r.get("type") == "tool_call" and r.get("tool") == "evaluate_answer":
-                answer_eval = r.get("result", {})
+        for action in turn.tool_calls:
+            if action.tool_name == "evaluate_answer" and hasattr(action, 'tool_result'):
+                answer_eval = action.tool_result if hasattr(action, 'tool_result') else {}
                 break
 
-        # 判断成功/失败
         success = True
         if answer_eval and isinstance(answer_eval, dict):
             correctness = answer_eval.get("correctness", 1.0)
@@ -234,13 +250,13 @@ class Steward:
         # 保存交互历史
         self.fs.append_history(room_id, {
             "user": user_message,
-            "responses": responses,
+            "responses": all_responses,
             "stage": sm.current.value,
             "timestamp": datetime.now().isoformat(),
         })
 
         return {
-            "messages": responses,
+            "messages": all_responses,
             "room": room.model_dump(),
             "state_machine": sm.to_dict(),
             "current_node": current_node.model_dump(),
