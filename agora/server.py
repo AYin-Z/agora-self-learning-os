@@ -4,6 +4,7 @@ Agora FastAPI Server
 提供 REST API 和 WebSocket 端点，供 Vue 3 前端调用。
 """
 
+import os
 from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
@@ -15,6 +16,10 @@ from agora.steward import Steward
 # 蓝图模板目录
 BLUEPRINTS_DIR = Path(__file__).parent.parent / "blueprints"
 
+# LLM 配置（从环境变量读取）
+LLM_PROVIDER = os.getenv("AGORA_LLM_PROVIDER", "mock")
+LLM_MODEL = os.getenv("AGORA_LLM_MODEL", "")
+
 app = FastAPI(title="Agora · Self-Learning OS", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
@@ -23,7 +28,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-steward = Steward(blueprints_dir=BLUEPRINTS_DIR)
+steward = Steward(
+    blueprints_dir=BLUEPRINTS_DIR,
+    llm_provider=LLM_PROVIDER,
+    llm_model=LLM_MODEL,
+    verbose=True,
+)
 
 
 # ── Models ──
@@ -40,7 +50,12 @@ class LearnRequest(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "version": "0.1.0"}
+    return {
+        "status": "ok",
+        "version": "0.1.0",
+        "llm_provider": LLM_PROVIDER,
+        "agent_mode": True,
+    }
 
 
 @app.get("/api/templates")

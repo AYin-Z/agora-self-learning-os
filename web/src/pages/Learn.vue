@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted, nextTick, computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { startLearn, learnStep, getRoom, type LearnContext, type StepResult, type Room } from '../api'
+import { startLearn, learnStep, getRoom, type LearnContext, type StepResult, type Room, type BKTSummary } from '../api'
 
 const route = useRoute()
 const roomId = route.params.roomId as string
 
-const ctx = ref<LearnContext | StepResult | null>(null)
-const messages = ref<Array<{ role: string; content: string; stage?: string }>>([])
+const ctx = ref<any>(null)
+const messages = ref<any[]>([])
 const userInput = ref('')
 const loading = ref(true)
 const sending = ref(false)
@@ -107,9 +107,16 @@ function roleClass(role: string): string {
     <main class="panel-center">
       <div class="chat-container" ref="chatEl">
         <div v-if="loading" class="loading">加载中...</div>
-        <div v-for="(m, i) in messages" :key="i" :class="['msg', roleClass(m.role)]">
-          <div class="msg-role">{{ roleLabel(m.role) }}</div>
-          <div class="msg-content" v-text="m.content"></div>
+        <div v-for="(m, i) in messages" :key="i">
+          <div v-if="m.type === 'tool_call'" class="msg-tool">
+            <span class="tool-icon">🔧</span>
+            <span class="tool-name">{{ m.tool }}</span>
+            <span class="tool-result">{{ typeof m.result === 'string' ? m.result : JSON.stringify(m.result).slice(0, 100) }}</span>
+          </div>
+          <div v-else :class="['msg', roleClass(m.role)]">
+            <div class="msg-role">{{ roleLabel(m.role) }}</div>
+            <div class="msg-content" v-text="m.content"></div>
+          </div>
         </div>
       </div>
       <div class="input-bar">
@@ -140,6 +147,18 @@ function roleClass(role: string): string {
         <div class="stat-item">
           <div class="stat-label">房间状态</div>
           <div class="stat-value">{{ ctx.room.status === 'active' ? '🟢 学习中' : ctx.room.status === 'completed' ? '✅ 已完成' : ctx.room.status }}</div>
+        </div>
+
+        <!-- BKT 掌握度 -->
+        <div v-if="ctx.bkt && ctx.bkt.total_points > 0" class="bkt-section">
+          <div class="stat-label">知识点掌握</div>
+          <div class="bkt-bar-wrap">
+            <div class="bkt-bar">
+              <div class="bkt-fill" :style="{ width: (ctx.bkt.overall_mastery * 100) + '%' }"></div>
+            </div>
+            <div class="bkt-pct">{{ Math.round(ctx.bkt.overall_mastery * 100) }}%</div>
+          </div>
+          <div class="bkt-detail">{{ ctx.bkt.mastered }} / {{ ctx.bkt.total_points }} 已掌握</div>
         </div>
 
         <router-link to="/" class="back-link">← 返回房间走廊</router-link>
@@ -223,6 +242,24 @@ function roleClass(role: string): string {
 .stat-value { font-size: 14px; font-weight: 500; }
 .back-link { display: block; margin-top: 24px; font-size: 13px; color: #64748b; text-decoration: none; }
 .back-link:hover { color: #a78bfa; }
+
+/* BKT */
+.bkt-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.06); }
+.bkt-bar-wrap { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.bkt-bar { flex: 1; height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
+.bkt-fill { height: 100%; background: linear-gradient(90deg, #34d399, #60a5fa); border-radius: 3px; transition: width 0.5s; }
+.bkt-pct { font-size: 13px; font-weight: 600; color: #34d399; }
+.bkt-detail { font-size: 11px; color: #64748b; }
+
+/* Tool calls */
+.msg-tool {
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px; margin-bottom: 8px;
+  background: rgba(251,191,36,0.08); border-radius: 6px; border: 1px solid rgba(251,191,36,0.15);
+  font-size: 12px;
+}
+.tool-icon { font-size: 14px; }
+.tool-name { font-weight: 600; color: #f59e0b; }
+.tool-result { color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 900px) {
   .learn-layout { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }

@@ -65,16 +65,25 @@ export interface LearnContext {
   state_machine: any
   total_stages: number
   current_stage_index: number
+  bkt?: BKTSummary
+}
+
+export interface BKTSummary {
+  total_points: number
+  mastered: number
+  overall_mastery: number
+  points: Record<string, { p_mastered: number; history_len: number }>
 }
 
 export interface StepResult {
   status?: string
-  messages: Array<{ role: string; content: string; stage?: string; prompt?: string }>
+  messages: Array<{ role: string; content: string; type?: string; stage?: string; prompt?: string; tool?: string; result?: any }>
   room: Room
   state_machine: any
   current_node: any
   total_stages: number
   current_stage_index: number
+  bkt?: BKTSummary
 }
 
 export function startLearn(roomId: string): Promise<{ success: boolean } & LearnContext> {
