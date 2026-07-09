@@ -1,0 +1,31 @@
+# 大学物理（力学） Blueprint
+domain: "大学物理 · 力学基础"
+description: "从牛顿定律出发，理解力、运动、能量等核心概念"
+pedagogy_flow:
+  - stage: "运动学"
+    fixed_content: "教材《大学物理》第1章；PhET 仿真实验"
+    interaction_mode: "whiteboard"
+    keywords: ["位移", "速度", "加速度", "匀变速"]
+    objectives:
+      - 掌握位移、速度、加速度的定义
+      - 能求解匀变速直线运动问题
+
+  - stage: "牛顿定律"
+    fixed_content: "教材第2章；Walter Lewin MIT 公开课"
+    interaction_mode: "whiteboard"
+    keywords: ["牛顿三定律", "力", "质量"]
+    objectives:
+      - 理解牛顿三定律的内容和适用范围
+      - 会画受力分析图
+
+  - stage: "功与能"
+    fixed_content: "教材第3章"
+    interaction_mode: "whiteboard"
+    keywords: ["功", "动能", "势能", "机械能守恒"]
+    objectives:
+      - 理解功和能的关系
+      - 能应用机械能守恒定律解题
+
+guardrails:
+  max_retries: 3
+  min_session_time: 10

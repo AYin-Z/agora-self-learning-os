@@ -1,0 +1,31 @@
+# 学术写作入门 Blueprint
+domain: "学术写作入门"
+description: "掌握学术论文的基本结构、论证逻辑与写作规范"
+pedagogy_flow:
+  - stage: "选题与问题意识"
+    fixed_content: "参考: 《研究是一门艺术》第1-3章"
+    interaction_mode: "text"
+    keywords: ["选题", "研究问题", "文献综述"]
+    objectives:
+      - 学会从兴趣出发提炼研究问题
+      - 理解一个好的研究问题的特征
+
+  - stage: "论证结构"
+    fixed_content: "参考: 《金字塔原理》"
+    interaction_mode: "text"
+    keywords: ["论点", "论据", "逻辑链", "MECE"]
+    objectives:
+      - 掌握论点-论据-论证的基本结构
+      - 学会用 MECE 原则组织观点
+
+  - stage: "写作与修改"
+    fixed_content: "参考: 《风格的要素》"
+    interaction_mode: "text"
+    keywords: ["大纲", "初稿", "修改", "引用"]
+    objectives:
+      - 学会从大纲到初稿的写作流程
+      - 掌握基本的学术引用规范
+
+guardrails:
+  max_retries: 3
+  min_session_time: 8

@@ -1,0 +1,42 @@
+# Python 编程入门 Blueprint
+domain: "Python 编程入门"
+description: "从零开始学习 Python，涵盖变量、控制流、函数、数据结构等核心概念"
+pedagogy_flow:
+  - stage: "你好，Python！"
+    fixed_content: "官方教程: Python.org 入门指南"
+    interaction_mode: "code_sandbox"
+    keywords: ["print", "变量", "数据类型"]
+    objectives:
+      - 理解 Python 是一种解释型语言
+      - 掌握 print() 函数的基本用法
+      - 学会定义和使用变量
+
+  - stage: "条件判断与循环"
+    fixed_content: "参考: 《Python编程：从入门到实践》第5-7章"
+    interaction_mode: "code_sandbox"
+    keywords: ["if", "else", "for", "while"]
+    objectives:
+      - 掌握 if/elif/else 条件分支
+      - 理解 for 循环遍历序列
+      - 学会 while 循环的基本用法
+
+  - stage: "函数与模块"
+    fixed_content: "参考: Python 官方文档 Functions 章节"
+    interaction_mode: "code_sandbox"
+    keywords: ["def", "return", "import", "参数"]
+    objectives:
+      - 学会定义和调用函数
+      - 理解参数传递和返回值
+      - 了解模块的导入与使用
+
+  - stage: "实战：猜数字游戏"
+    fixed_content: "综合运用前三节知识"
+    interaction_mode: "code_sandbox"
+    keywords: ["综合", "项目"]
+    objectives:
+      - 独立完成一个完整的 Python 小程序
+      - 综合运用变量、循环、条件判断、函数
+
+guardrails:
+  max_retries: 3
+  min_session_time: 5

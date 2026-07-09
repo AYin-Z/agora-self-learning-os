@@ -1,0 +1,31 @@
+# 英语口语入门 Blueprint
+domain: "英语口语入门"
+description: "从日常对话出发，建立开口说英语的自信"
+pedagogy_flow:
+  - stage: "自我介绍"
+    fixed_content: "参考: ESL Pod 自我介绍系列"
+    interaction_mode: "voice"
+    keywords: ["greeting", "name", "hobby"]
+    objectives:
+      - 能用英语介绍自己的名字和爱好
+      - 掌握基本问候语
+
+  - stage: "日常对话"
+    fixed_content: "参考: BBC Learning English"
+    interaction_mode: "voice"
+    keywords: ["shopping", "food", "direction"]
+    objectives:
+      - 能进行简单购物对话
+      - 学会问路和指路
+
+  - stage: "表达观点"
+    fixed_content: "参考: TED-Ed 演讲技巧"
+    interaction_mode: "voice"
+    keywords: ["opinion", "agree", "disagree"]
+    objectives:
+      - 学会表达同意和不同意
+      - 能简单描述自己的观点
+
+guardrails:
+  max_retries: 3
+  min_session_time: 5
