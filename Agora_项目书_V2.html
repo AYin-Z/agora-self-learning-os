@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agora · 自学操作系统</title>
+<style>
+  :root {
+    --bg: #0a0e17;
+    --card: #111827;
+    --card-hover: #1a2332;
+    --border: #1e293b;
+    --accent: #60a5fa;
+    --accent2: #818cf8;
+    --accent3: #34d399;
+    --text: #e2e8f0;
+    --text2: #94a3b8;
+    --text3: #64748b;
+    --radius: 12px;
+    --radius-lg: 20px;
+    --max-w: 880px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Hero */
+  .hero {
+    max-width: var(--max-w);
+    margin: 0 auto;
+    padding: 100px 32px 80px;
+    text-align: center;
+    position: relative;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 50%; transform: translateX(-50%);
+    width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(96,165,250,.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .hero-badge {
+    display: inline-block;
+    padding: 4px 16px;
+    border: 1px solid rgba(96,165,250,.3);
+    border-radius: 20px;
+    font-size: 13px;
+    color: var(--accent);
+    letter-spacing: .5px;
+    margin-bottom: 32px;
+  }
+  .hero h1 {
+    font-size: 52px;
+    font-weight: 700;
+    letter-spacing: -1px;
+    margin-bottom: 16px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero .subtitle {
+    font-size: 20px;
+    color: var(--text2);
+    font-weight: 400;
+    margin-bottom: 12px;
+  }
+  .hero .meta {
+    font-size: 14px;
+    color: var(--text3);
+    margin-top: 40px;
+  }
+
+  /* Section */
+  .section {
+    max-width: var(--max-w);
+    margin: 0 auto;
+    padding: 0 32px 80px;
+  }
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  .section-title .num {
+    width: 36px; height: 36px;
+    background: rgba(96,165,250,.15);
+    color: var(--accent);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700;
+    flex-shrink: 0;
+  }
+  .section-title h2 {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -.5px;
+  }
+
+  /* Cards */
+  .card-grid { display: grid; gap: 16px; }
+  .card-grid.col2 { grid-template-columns: 1fr 1fr; }
+  .card-grid.col3 { grid-template-columns: 1fr 1fr 1fr; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    transition: background .2s;
+  }
+  .card:hover { background: var(--card-hover); }
+  .card .icon { font-size: 28px; margin-bottom: 12px; }
+  .card h3 { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+  .card p { font-size: 14px; color: var(--text2); line-height: 1.7; }
+
+  /* Quote */
+  .quote {
+    border-left: 3px solid var(--accent);
+    padding: 16px 24px;
+    margin: 32px 0;
+    background: rgba(96,165,250,.04);
+    border-radius: 0 8px 8px 0;
+  }
+  .quote p { font-size: 18px; font-style: italic; color: var(--accent); }
+  .quote .attr { font-size: 13px; color: var(--text3); margin-top: 8px; font-style: normal; }
+
+  /* Flow */
+  .flow {
+    display: flex;
+    gap: 0;
+    align-items: center;
+    margin: 32px 0;
+    overflow-x: auto;
+    padding: 16px 0;
+  }
+  .flow-step {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    text-align: center;
+    min-width: 140px;
+    flex-shrink: 0;
+  }
+  .flow-step .step-num {
+    font-size: 12px; color: var(--accent); font-weight: 700;
+    margin-bottom: 8px; letter-spacing: 1px;
+  }
+  .flow-step .step-icon { font-size: 32px; margin-bottom: 8px; }
+  .flow-step .step-text { font-size: 14px; font-weight: 600; }
+  .flow-arrow { color: var(--text3); font-size: 20px; flex-shrink: 0; margin: 0 8px; }
+
+  /* Code block */
+  .code-block {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    overflow-x: auto;
+    font-family: "JetBrains Mono", "Fira Code", "SF Mono", monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text2);
+    margin: 16px 0;
+    white-space: pre;
+  }
+  .code-block .comment { color: var(--text3); }
+  .code-block .key { color: var(--accent2); }
+  .code-block .val { color: var(--accent3); }
+
+  /* Table */
+  .table-wrap {
+    overflow-x: auto;
+    margin: 16px 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  th {
+    background: rgba(96,165,250,.08);
+    color: var(--accent);
+    font-weight: 600;
+    text-align: left;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text2);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+
+  /* Tag */
+  .tag {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .tag.blue { background: rgba(96,165,250,.15); color: var(--accent); }
+  .tag.green { background: rgba(52,211,153,.15); color: var(--accent3); }
+  .tag.purple { background: rgba(129,140,248,.15); color: var(--accent2); }
+
+  /* Roadmap */
+  .timeline { position: relative; padding-left: 32px; }
+  .timeline::before {
+    content: '';
+    position: absolute; left: 14px; top: 8px; bottom: 8px;
+    width: 2px; background: var(--border);
+  }
+  .timeline-item { position: relative; margin-bottom: 40px; }
+  .timeline-item::before {
+    content: '';
+    position: absolute; left: -22px; top: 6px;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: var(--bg);
+  }
+  .timeline-item h3 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+  .timeline-item .time { font-size: 13px; color: var(--text3); margin-bottom: 12px; }
+  .timeline-item ul { list-style: none; padding: 0; }
+  .timeline-item li {
+    font-size: 14px; color: var(--text2); padding: 4px 0;
+    padding-left: 16px; position: relative;
+  }
+  .timeline-item li::before {
+    content: '→'; position: absolute; left: 0; color: var(--text3); font-size: 12px;
+  }
+
+  /* Footer */
+  .footer {
+    text-align: center;
+    padding: 60px 32px;
+    color: var(--text3);
+    font-size: 14px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Box highlight */
+  .highlight-box {
+    background: linear-gradient(135deg, rgba(96,165,250,.08), rgba(129,140,248,.08));
+    border: 1px solid rgba(96,165,250,.2);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin: 24px 0;
+  }
+  .highlight-box p { font-size: 15px; color: var(--text); }
+
+  /* Responsive */
+  @media (max-width: 700px) {
+    .hero h1 { font-size: 36px; }
+    .card-grid.col2, .card-grid.col3 { grid-template-columns: 1fr; }
+    .flow { flex-direction: column; }
+    .flow-arrow { transform: rotate(90deg); margin: 4px 0; }
+    .section { padding: 0 20px 60px; }
+    .hero { padding: 60px 20px 50px; }
+  }
+
+  /* Labels for layers */
+  .layer-stack { display: flex; flex-direction: column; gap: 0; margin: 24px 0; }
+  .layer {
+    display: flex; align-items: center; gap: 16px;
+    padding: 16px 20px; border: 1px solid var(--border);
+    transition: background .15s;
+  }
+  .layer:hover { background: var(--card-hover); }
+  .layer:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+  .layer:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+  .layer .l-tag { font-size: 11px; font-weight: 700; letter-spacing: .5px; width: 48px; flex-shrink: 0; }
+  .layer .l-name { font-weight: 600; font-size: 15px; width: 120px; flex-shrink: 0; }
+  .layer .l-desc { font-size: 13px; color: var(--text2); flex: 1; }
+  .layer .l-ai { font-size: 11px; color: var(--text3); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════ HERO ═══════════ -->
+<div class="hero">
+  <div class="hero-badge">PROJECT AGORA · V2.0</div>
+  <h1>自学操作系统</h1>
+  <p class="subtitle">Self-Learning OS</p>
+  <p class="subtitle" style="font-size:17px;color:var(--text2);margin-top:16px;">
+    让任何人以世界前沿的教学方法，自学任何想学的东西
+  </p>
+  <p class="meta">开源协议 MIT / Apache 2.0 &nbsp;·&nbsp; 代号 Agora &nbsp;·&nbsp; 2026</p>
+</div>
+
+<!-- ═══════════ 0. 定义 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">0</div>
+    <h2>这是什么</h2>
+  </div>
+
+  <div class="highlight-box">
+    <p><strong>Agora 是一个"自学元操作系统"。</strong>它不教任何一门课——它让"学会任何东西"这件事本身变得可能。</p>
+    <p style="margin-top:12px;">它不是 App，是<strong>容器</strong>——一栋可以无限扩建的大房子。每间房间深度绑定一个学习方向，交互形态由学科本质决定：学英语是语音室，学物理是仿真实验室，学编程是云端 IDE。组件来自开源社区，功能随知识动态涌现。</p>
+  </div>
+
+  <div class="quote">
+    <p>"小白看到的是能听懂人话的魔法私教；极客看到的是 .agora/ 文件夹里可随意拆解重构的自学内核源代码。"</p>
+  </div>
+
+  <div class="card-grid col2" style="margin-top:24px;">
+    <div class="card">
+      <div class="icon">🏗️</div>
+      <h3>不生产内容，组织学习</h3>
+      <p>正如操作系统管理 CPU 和内存，Agora 管理知识获取、认知加工和能力迁移。它不预设学科，适配任何领域。</p>
+    </div>
+    <div class="card">
+      <div class="icon">🧬</div>
+      <h3>由社区驱动的生命体</h3>
+      <p>官方只搭地基和承重墙。每间房间的"智能家居"和"专业工具"由开源社区贡献——只要社区有创造力，这栋房子就能长出任何翅膀。</p>
+    </div>
+    <div class="card">
+      <div class="icon">🔬</div>
+      <h3>以科学为底层约束</h3>
+      <p>认知负荷理论决定拆分粒度，自我决定论维持动机，双重编码决定多模态时机，间隔重复锚定长期记忆——每个教学决策都有学术依据。</p>
+    </div>
+    <div class="card">
+      <div class="icon">🎯</div>
+      <h3>面向"元能力"</h3>
+      <p>当用户面对完全陌生的领域，他不恐慌——他信任管家会自动调配最优交互方式。这种"面对未知的安全感"是致命的吸引力。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ 1. 用户旅程 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">1</div>
+    <h2>用户体验全流程</h2>
+  </div>
+
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num">STEP 1</div>
+      <div class="step-icon">🚪</div>
+      <div class="step-text">玄关唤醒</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:6px;">"我想学量子力学"</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="step-num">STEP 2</div>
+      <div class="step-icon">🤝</div>
+      <div class="step-text">三轮问答</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:6px;">定标·定基线·定节奏</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="step-num">STEP 3</div>
+      <div class="step-icon">✨</div>
+      <div class="step-text">房间诞生</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:6px;">知识图谱聚拢成星云</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="step-num">STEP 4</div>
+      <div class="step-icon">🚀</div>
+      <div class="step-text">推门而入</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:6px;">UI 按学科翻转</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="step-num">STEP 5</div>
+      <div class="step-icon">🧠</div>
+      <div class="step-text">沉浸学习</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:6px;">三角色+状态机驱动</div>
+    </div>
+  </div>
+
+  <div class="card-grid col2">
+    <div class="card">
+      <h3>🏠 走廊（多房间管理）</h3>
+      <p>退出房间回到走廊。每张房门卡片显示进度、复习提醒、活跃组件图标。管家负责全局调度——英语房 3 天没进？"需要我压缩成 5 分钟极速唤醒模式吗？" 学 Python 卡在数据可视化？"你在统计学房学过正态分布，需要调那间房的笔记吗？"</p>
+    </div>
+    <div class="card">
+      <h3>🪄 功能随知识涌现</h3>
+      <p>学 Python 基础时，界面只有一个编辑器。学到 Pandas 可视化时，右侧突然多出数据预览表格和图表配置栏——管家检测到知识点迁移，主动问："社区有一个动态表格筛选器组件，需要加载吗？" 用户点"好的"，房间就地升级。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ 2. 四角色 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">2</div>
+    <h2>四个角色</h2>
+  </div>
+
+  <div class="card-grid col2">
+    <div class="card">
+      <div class="icon">🤖</div>
+      <h3>管家 · Steward <span class="tag blue">L2 中枢</span></h3>
+      <p>系统中枢，非教学角色。玄关接待 → 三轮问答 → 生成领域配置 → 语义匹配社区组件 → 装配房间。管理多房间全局状态与跨房间知识联动。</p>
+      <p style="margin-top:8px;font-size:13px;color:var(--text3);">权限：auto（全权） / supervised（推荐需确认） / manual（极客锁门）</p>
+    </div>
+    <div class="card">
+      <div class="icon">🎓</div>
+      <h3>主教 · Chief Architect <span class="tag purple">L3 策展</span></h3>
+      <p>教学策展人。解构知识图谱为元问题，动态推荐学习资料，把控宏观方向。"今天我们通过图像理解导数"→ 系统渲染 y=x² 交互图像。</p>
+      <p style="margin-top:8px;font-size:13px;color:var(--text3);">技术：强推理模型（GPT-4 / Claude / DeepSeek-R1）</p>
+    </div>
+    <div class="card">
+      <div class="icon">🪜</div>
+      <h3>助教 · Socratic Coach <span class="tag green">L3 引导</span></h3>
+      <p>认知拐杖。阶梯式引导：提示 → 拆解子问题 → 最后才给思路。管理最近发展区，在学生即将放弃的前一刻拉一把。绝不直接给答案。</p>
+      <p style="margin-top:8px;font-size:13px;color:var(--text3);">技术：轻快小模型（7-13B），强 Prompt 约束</p>
+    </div>
+    <div class="card">
+      <div class="icon">🌱</div>
+      <h3>学伴 · Learning Companion <span class="tag green">L3 情感</span></h3>
+      <p>成长档案员。元认知提问："刚才那个错误思路其实很有价值，你觉得它错在哪？" 记录情绪和注意力曲线。将"我不会"转化为"我还没学会"。</p>
+      <p style="margin-top:8px;font-size:13px;color:var(--text3);">技术：情感计算模型，15 字以内短句，略带幽默</p>
+    </div>
+  </div>
+
+  <div class="highlight-box" style="margin-top:24px;">
+    <p><strong>防冲突调度：</strong>助教优先发言 → 连败 3 次移交主教 → 学伴全程后台监控 → 连对 5 题，主教助教自动隐退，只留学伴 → 错误率回升重新激活。三角色使用不同底层模型，避免"左右互搏"。</p>
+  </div>
+</div>
+
+<!-- ═══════════ 3. 教学法状态机 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">3</div>
+    <h2>教学法引擎</h2>
+  </div>
+
+  <div class="card-grid col2" style="margin-bottom:24px;">
+    <div class="card">
+      <h3>🧩 认知负荷理论</h3>
+      <p>每次 session 只引入 3-5 个新概念。复杂概念先展示全貌地图再进细节。</p>
+    </div>
+    <div class="card">
+      <h3>🎯 最近发展区（ZPD）</h3>
+      <p>每个例题难度 = 用户当前水平 + 1 个可跨越台阶。BKT 动态追踪掌握概率。</p>
+    </div>
+    <div class="card">
+      <h3>🔥 自我决定论（SDT）</h3>
+      <p>自主感（选节奏）+ 胜任感（前 10 分钟就感受到进步）+ 归属感（学伴陪伴）。</p>
+    </div>
+    <div class="card">
+      <h3>👁️ 双重编码 + 生成效应</h3>
+      <p>抽象概念首次出现强制配视觉/动画。理解后触发"用户自己生成"环节（费曼技巧）。</p>
+    </div>
+    <div class="card">
+      <h3>🔀 交错练习</h3>
+      <p>混合不同类型练习，短期更难但长期留存高 40-60%。</p>
+    </div>
+    <div class="card">
+      <h3>⏰ 间隔重复</h3>
+      <p>结合知识依赖关系——前置知识开始衰减时，复习优先级高于新内容。</p>
+    </div>
+  </div>
+
+  <p style="font-size:15px;font-weight:600;margin-bottom:12px;">教学法状态机（防幻觉利器）</p>
+  <p style="font-size:14px;color:var(--text2);margin-bottom:16px;">
+    助教的 Prompt 只负责<strong>生成当前步骤的话术</strong>，但<strong>当前步骤是什么</strong>由纯代码状态机控制。模型无法跳过阶段——这是工程兜底，不是模型运气。
+  </p>
+
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-icon">📖</div>
+      <div class="step-text">概念讲解</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="step-icon">📝</div>
+      <div class="step-text">例题示范</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step" style="border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.04);">
+      <div class="step-icon">🎯</div>
+      <div class="step-text">你做我评</div>
+      <div style="font-size:11px;color:var(--accent3);margin-top:4px;">提示→拆解→给思路</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="step-icon">🧾</div>
+      <div class="step-text">总结</div>
+    </div>
+  </div>
+  <p style="font-size:13px;color:var(--text3);margin-top:8px;">
+    guardrail：连错 3 次 → 强制回退概念讲解 &nbsp;|&nbsp; 连对 5 题 → 主教助教自动静音
+  </p>
+</div>
+
+<!-- ═══════════ 4. 四层架构 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">4</div>
+    <h2>四层"俄罗斯套娃"架构</h2>
+  </div>
+
+  <div class="layer-stack">
+    <div class="layer">
+      <span class="l-tag tag purple">L4</span>
+      <span class="l-name">渲染与组件层</span>
+      <span class="l-desc">动态加载社区 Web 组件（白板 / IDE / 3D 绘图 / 波形图），渲染 UI</span>
+      <span class="l-ai">零 AI</span>
+    </div>
+    <div class="layer" style="background:rgba(96,165,250,.03);">
+      <span class="l-tag tag blue">L3</span>
+      <span class="l-name">教学执行层</span>
+      <span class="l-desc">主教（策展）+ 助教（苏格拉底引导）+ 学伴（情感与元认知），在状态机约束下协作</span>
+      <span class="l-ai">中依赖 AI</span>
+    </div>
+    <div class="layer" style="background:rgba(129,140,248,.03);">
+      <span class="l-tag tag blue">L2</span>
+      <span class="l-name">管家 · Steward</span>
+      <span class="l-desc">房间创建、组件匹配、全局调度、跨房间上下文联动</span>
+      <span class="l-ai">弱依赖 AI</span>
+    </div>
+    <div class="layer" style="background:rgba(52,211,153,.03);">
+      <span class="l-tag tag green">L1</span>
+      <span class="l-name">内核与数据层</span>
+      <span class="l-desc">文件系统管理、.agora/ 解析、向量数据库、BKT 状态机</span>
+      <span class="l-ai">零 AI</span>
+    </div>
+  </div>
+
+  <p style="font-size:13px;color:var(--text3);margin-top:8px;text-align:center;">
+    越靠近底层越不依赖 AI。状态机是确定性代码，BKT 是数学公式，文件系统是标准 IO。
+  </p>
+</div>
+
+<!-- ═══════════ 5. 文件系统 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">5</div>
+    <h2>文件系统：.agora/ 的物理世界</h2>
+  </div>
+
+  <p style="font-size:14px;color:var(--text2);margin-bottom:16px;">
+    不依赖云端复杂数据库。所有状态存储在用户本地的 <code style="color:var(--accent);">.agora/</code> 文件夹中——"配置即代码"。
+  </p>
+
+  <div class="code-block">~/
+└── <span class="key">.agora/</span>
+    ├── <span class="key">steward/</span>                    <span class="comment"># 管家全局记忆</span>
+    │   ├── global_profile.json      <span class="comment"># 用户总画像、学习风格偏好</span>
+    │   └── rooms_manifest.json      <span class="comment"># 房间清单</span>
+    │
+    ├── <span class="key">registry/</span>                   <span class="comment"># 社区组件注册表缓存</span>
+    │
+    ├── <span class="key">rooms/</span>                      <span class="comment"># 每间房间完全隔离</span>
+    │   └── quantum_mechanics_01/
+    │       ├── <span class="val">domain.config</span>        <span class="comment"># 管家生成的领域配置</span>
+    │       ├── <span class="val">blueprint.yaml</span>      <span class="comment"># 教学蓝图（Phase 1 官方手写）</span>
+    │       ├── knowledge_graph.cypher
+    │       ├── state_tracker.json   <span class="comment"># BKT 掌握度、遗忘曲线</span>
+    │       ├── <span class="val">ui_layout.json</span>      <span class="comment"># UI 布局树（组件分区）</span>
+    │       └── history/             <span class="comment"># 对话、白板、语音转录</span>
+    │
+    └── <span class="key">components/</span>                 <span class="comment"># 极客本地组件（热加载）</span>
+        └── my-custom-tool/
+            ├── <span class="val">component.json</span>
+            └── dist/</div>
+
+  <div class="card-grid col3" style="margin-top:24px;">
+    <div class="card">
+      <h3>🔒 房间隔离</h3>
+      <p>切换房间 = 序列化当前 + 热加载新配置。数学房的代码沙盒不会和口语房的语音流冲突。</p>
+    </div>
+    <div class="card">
+      <h3>⚡ 热加载</h3>
+      <p>极客用 VSCode 编辑 domain.config，保存瞬间系统内核检测到变更，无缝重绘 UI——无需重启。</p>
+    </div>
+    <div class="card">
+      <h3>🎛️ 管治模式</h3>
+      <p>每个房间独立设置 steward_mode：auto（全权）/ supervised（推荐需确认）/ manual（极客锁门，管家只读）。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ 6. 组件生态 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">6</div>
+    <h2>社区组件生态</h2>
+  </div>
+
+  <p style="font-size:14px;color:var(--text2);margin-bottom:16px;">
+    组件是封装了特定教学交互逻辑的独立微型 Web 应用——不是聊天插件，是可交互的专业工具。
+  </p>
+
+  <div class="card-grid col2">
+    <div class="card">
+      <div class="icon">🧬</div>
+      <h3>PyMOL 分子查看器</h3>
+      <p>当知识图谱提到"蛋白质三级结构"，管家自动挂载。用户可以拖拽旋转当前讨论的分子模型。</p>
+    </div>
+    <div class="card">
+      <div class="icon">🎸</div>
+      <h3>虚拟吉他指板</h3>
+      <p>主教讲解 C 大调和弦时，界面渲染可点击发声的虚拟吉他。点击指板位置，播放对应和弦音频。</p>
+    </div>
+    <div class="card">
+      <div class="icon">📜</div>
+      <h3>交互时间线</h3>
+      <p>学历史时，拖动滑块，地图上国家边界和关键事件卡片联动变化。</p>
+    </div>
+    <div class="card">
+      <div class="icon">📐</div>
+      <h3>3D 曲面绘图器</h3>
+      <p>讲解偏导数时，出现可旋转三维曲面，拖动滑块观察截面变化。</p>
+    </div>
+  </div>
+
+  <p style="font-size:15px;font-weight:600;margin:24px 0 12px;">三层治理模型</p>
+  <div class="table-wrap">
+    <table>
+      <tr><th style="width:80px;">层级</th><th style="width:130px;">名称</th><th>准入机制</th></tr>
+      <tr>
+        <td><span class="tag green">L0</span></td>
+        <td>本地沙盒</td>
+        <td>放 .agora/components/ 直接用，零审核。极客自嗨。</td>
+      </tr>
+      <tr>
+        <td><span class="tag blue">L1</span></td>
+        <td>社区集市</td>
+        <td>PR 到 awesome-components.json。门槛：3 个不同 GitHub 账号 star + 自动化安全检查（无 eval、无外部网络请求、manifest 完整）。用户评分决定排序。</td>
+      </tr>
+      <tr>
+        <td><span class="tag purple">L2</span></td>
+        <td>官方精选</td>
+        <td>官方从 L1 挑选，人工审核代码质量+教学有效性，打 @official/verified 标签。管家推荐权重最高。</td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════ 7. 交互分层 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">7</div>
+    <h2>交互分层</h2>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <tr><th style="width:80px;">层级</th><th style="width:120px;">用户</th><th style="width:180px;">交互方式</th><th>系统行为</th></tr>
+      <tr>
+        <td><span class="tag green">L1</span></td>
+        <td>80% 小白</td>
+        <td>纯自然语言，只有"开/关"和"音量键"</td>
+        <td>管家全自动，魔法黑盒——把复杂性封装在里面</td>
+      </tr>
+      <tr>
+        <td><span class="tag blue">L2</span></td>
+        <td>15% 进阶</td>
+        <td>滑块、开关、语义化下拉框</td>
+        <td>"调音"而非"编程"——不暴露任何代码</td>
+      </tr>
+      <tr>
+        <td><span class="tag purple">L3</span></td>
+        <td>5% 极客</td>
+        <td>直接编辑 .agora/ 配置文件</td>
+        <td>热加载，配置即代码。开启透视模式可查看系统决策链路</td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="quote" style="margin-top:24px;">
+    <p>"小白看到的是能听懂人话的魔法私教；极客看到的是 .agora/ 文件夹里可随意拆解重构的自学内核源代码。"</p>
+  </div>
+</div>
+
+<!-- ═══════════ 8. 路线图 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">8</div>
+    <h2>开发路线图</h2>
+  </div>
+
+  <div class="timeline">
+    <div class="timeline-item">
+      <h3>Phase 0 · 基建与协议定义 <span class="tag blue">当前</span></h3>
+      <div class="time">核心交付：domain.config schema + component.json 规范 + 教学法状态机伪代码</div>
+      <ul>
+        <li>定义管家配置文件标准格式</li>
+        <li>定义社区组件接口规范（ADK）</li>
+        <li>定义 blueprint.yaml 完整字段</li>
+        <li>状态机原型验证</li>
+      </ul>
+    </div>
+
+    <div class="timeline-item">
+      <h3>Phase 1 · 琥珀时代（6 个月） <span class="tag green">预制板精装房</span></h3>
+      <div class="time">核心交付：Top 5 领域预制蓝图 + CLI + 基础 Web UI</div>
+      <ul>
+        <li>编程（Python）→ 验证代码沙盒</li>
+        <li>大学数学 → 验证手写识别与 LaTeX</li>
+        <li>英语口语 → 验证 ASR 语音流与 TTS</li>
+        <li>大学物理 → 验证 Canvas 动画仿真</li>
+        <li>学术写作 → 验证长文本结构化生成</li>
+        <li>验收标准：三角色能够协同完成一个章节的教学</li>
+      </ul>
+    </div>
+
+    <div class="timeline-item">
+      <h3>Phase 1.5 · 关键模态验证</h3>
+      <div class="time">编程代码沙盒 + 数学手写白板</div>
+    </div>
+
+    <div class="timeline-item">
+      <h3>Phase 2 · 白银时代（+6 个月） <span class="tag purple">智能精装+软装</span></h3>
+      <div class="time">核心交付：TTS/ASR + 社区组件集市</div>
+      <ul>
+        <li>放开联网/RAG 检索填充血肉</li>
+        <li>社区审核通过的组件被管家自动推荐并挂载</li>
+        <li>验证"语音强制交互"对口语提升的有效性</li>
+      </ul>
+    </div>
+
+    <div class="timeline-item">
+      <h3>Phase 3 · 黄金时代（模型进化后） <span class="tag blue">魔法自生长</span></h3>
+      <div class="time">核心交付：完全体 Agora</div>
+      <ul>
+        <li>管家自主爬取全领域权威资料</li>
+        <li>自主构建知识图谱，自主编写教学法脚本</li>
+        <li>代码退居二线，大脑交给超强推理模型</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ 9. 多模态 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">9</div>
+    <h2>多模态交互通道</h2>
+  </div>
+
+  <p style="font-size:14px;color:var(--text2);margin-bottom:16px;">
+    真正的自学操作系统，屏幕不仅是"对话框"，更应该是"画布"、"黑板"、"乐器"和"实验室"。
+  </p>
+
+  <div class="card-grid col2">
+    <div class="card">
+      <h3>🎤 语音流（ASR + TTS）</h3>
+      <p>语言跟读、口述解题思路。影子跟读：TTS 播原音，ASR 实时对比波形和韵律。情景角色扮演评分流利度与准确度。</p>
+    </div>
+    <div class="card">
+      <h3>✍️ 手写 / 草图识别</h3>
+      <p>数学公式推导、物理受力分析图。用户直接在 Pad 上写公式，AI 自动识别并纠错推导步骤。</p>
+    </div>
+    <div class="card">
+      <h3>📄 文件上传解析</h3>
+      <p>上传杂乱讲义、扫描版习题、论文 PDF。系统自动解析并纳入当前房间的知识图谱。</p>
+    </div>
+    <div class="card">
+      <h3>🖥️ 代码沙盒（WebContainer）</h3>
+      <p>界面嵌入 Monaco Editor，写完代码点击运行，实时看到输出或报错。上下文 Debug：直接在代码行标注"此处返回了 None"。</p>
+    </div>
+    <div class="card">
+      <h3>🎬 动态仿真动画</h3>
+      <p>Three.js / Manim 驱动的物理轨迹、化学反应。滑块调整参数，实时看到抛物线或弹簧振子变化。</p>
+    </div>
+    <div class="card">
+      <h3>🧭 交互式知识图谱</h3>
+      <p>Neo4j 可视化展示概念间关系，用户可拖拽探索。学历史时生成可拖拽时间轴，学文学时生成人物关系网络。</p>
+    </div>
+  </div>
+
+  <p style="font-size:14px;color:var(--text2);margin-top:24px;">
+    底层维护"学科-模态映射表"——识别到语言类，语音通道优先级拉满；识别到数理类，白板+仿真优先。检测到移动端+嘈杂环境 → 强制切播客模式。
+  </p>
+</div>
+
+<!-- ═══════════ 10. 成功指标 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">10</div>
+    <h2>成功指标</h2>
+  </div>
+
+  <div class="card-grid col3">
+    <div class="card">
+      <div class="icon">🪄</div>
+      <h3>魔法指标</h3>
+      <p>用户完成首个房间核心章节的 <strong style="color:var(--accent);">完成率 > 60%</strong></p>
+      <p style="font-size:13px;color:var(--text3);margin-top:4px;">对比传统 MOOC 不足 5%</p>
+    </div>
+    <div class="card">
+      <div class="icon">🌐</div>
+      <h3>社区指标</h3>
+      <p>每周至少触发 1 次 <strong style="color:var(--accent);">组件自动推荐并采纳</strong></p>
+      <p style="font-size:13px;color:var(--text3);margin-top:4px;">说明管家真的懂用户</p>
+    </div>
+    <div class="card">
+      <div class="icon">🛡️</div>
+      <h3>工程指标</h3>
+      <p>AI 幻觉导致状态机卡死率 <strong style="color:var(--accent);">&lt; 0.5%</strong></p>
+      <p style="font-size:13px;color:var(--text3);margin-top:4px;">工程兜底，而非模型运气</p>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ 结语 ═══════════ -->
+<div class="section">
+  <div class="section-title">
+    <div class="num">∞</div>
+    <h2>给所有共建者</h2>
+  </div>
+
+  <div class="highlight-box">
+    <p style="font-size:17px;line-height:1.8;">
+      Agora 不是要造一个全知全能的"神"，而是要造一片能让千万个"苏格拉底"与"达芬奇"自由生长的<strong>土壤</strong>。
+    </p>
+    <p style="font-size:15px;line-height:1.8;margin-top:12px;">
+      琥珀时代，我们脚踏实地，用精致预制模板给用户第一次"推门而入"的惊艳；<br>
+      黄金时代，我们仰望星空，让系统复杂到足以匹配人类好奇心的无边无界。
+    </p>
+    <p style="font-size:16px;font-weight:700;color:var(--accent);margin-top:16px;">
+      我们现在做的，不是写代码，而是在为人类的自学能力，打造第一套通用的底层架构。
+    </p>
+  </div>
+</div>
+
+<div class="footer">
+  <p>Project Agora · Self-Learning OS · V2.0</p>
+  <p style="margin-top:4px;">开源协议 MIT / Apache 2.0 &nbsp;|&nbsp; Phase 0 — 协议定义阶段</p>
+  <p style="margin-top:8px;font-size:12px;">一份可分享的 HTML 项目书。保存为 .html 文件即可在任何浏览器打开。</p>
+</div>
+
+</body>
+</html>
