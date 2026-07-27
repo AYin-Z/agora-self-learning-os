@@ -25,6 +25,22 @@ class InteractionMode(str, Enum):
     VOICE = "voice"               # 语音对话
 
 
+class KnowledgeStructure(str, Enum):
+    """领域的知识结构类型 — 决定该领域天然的组织方式"""
+    LAYERED = "layered"        # 层垒式：严格前置依赖，DAG（数学、物理）
+    NARRATIVE = "narrative"    # 叙事网：时间线+因果链，弱依赖（历史）
+    SPIRAL = "spiral"          # 螺旋式：同概念反复回来，逐次加深（编程）
+    IMMERSION = "immersion"    # 浸泡式：高频复现+技能自动化（语言口语）
+
+
+class ProgressionModel(str, Enum):
+    """推进模型 — 决定状态机如何在 pedagogy_flow 的节点间移动"""
+    LINEAR = "linear"            # 线性：掌握当前才解锁下一个（层垒领域）
+    INTERLEAVED = "interleaved"  # 交替：多主题轮转复现，按遗忘曲线插空（浸泡）
+    ITERATIVE = "iterative"      # 迭代：允许回退重做，可推翻重来（写作）
+    NETWORKED = "networked"      # 网状：按依赖/兴趣跳转，无固定顺序（叙事）
+
+
 class RoomStatus(str, Enum):
     ACTIVE = "active"
     PAUSED = "paused"
@@ -55,6 +71,9 @@ class Blueprint(BaseModel):
     """房间蓝图"""
     domain: str                           # "Calculus I"
     description: str = ""
+    # 领域异质性声明。默认 layered/linear → 旧蓝图零改动仍按数学式线性推进（向后兼容）
+    knowledge_structure: KnowledgeStructure = KnowledgeStructure.LAYERED
+    progression_model: ProgressionModel = ProgressionModel.LINEAR
     pedagogy_flow: list[BlueprintNode] = Field(default_factory=list)
     guardrails: dict = Field(default_factory=lambda: {
         "max_retries": 3,
@@ -70,6 +89,7 @@ class Room(BaseModel):
     current_stage: int = 0                # blueprint.pedagogy_flow 索引
     current_learning_stage: LearningStage = LearningStage.CONCEPT
     retry_count: int = 0
+    node_visits: list[int] = Field(default_factory=list)  # 每个 pedagogy_flow 节点被访问次数（interleaved 推进用）
     bkt_scores: dict[str, float] = Field(default_factory=dict)  # 知识点→掌握概率
     created_at: str = Field(default_factory=lambda: datetime.now().isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now().isoformat())

@@ -17,11 +17,11 @@ from datetime import datetime
 
 from agora.kernel.fs import AgoraFS
 from agora.kernel.blueprint import parse_blueprint, parse_blueprint_str
-from agora.kernel.state_machine import StateMachine
+from agora.kernel.state_machine import StateMachine, next_node_index
 from agora.kernel.bkt import BKTTracker
 from agora.models import (
     Room, RoomStatus, Message, LearningStage,
-    Blueprint, BlueprintNode, Profile,
+    Blueprint, BlueprintNode, Profile, ProgressionModel,
 )
 from agora.agents.base import AgentRole
 from agora.agents.bus import MessageBus
@@ -194,15 +194,17 @@ class Steward:
 
         # 收集响应
         all_responses = []
-        # 需要反向映射：action 没有 direct role，从 token history 推断
+        # action.role 由 bus 在调度时填入（architect/coach/companion）
         for action in turn.speeches:
             all_responses.append({
+                "role": action.role,
                 "content": action.content,
                 "type": "speak",
                 "reasoning": action.reasoning,
             })
         for action in turn.tool_calls:
             all_responses.append({
+                "role": action.role,
                 "type": "tool_call",
                 "tool": action.tool_name,
                 "content": json.dumps(action.tool_args),
@@ -239,11 +241,36 @@ class Steward:
         room.updated_at = datetime.now().isoformat()
 
         if sm.current == LearningStage.SUMMARY:
-            room.current_stage += 1
+            # 一个节点学完 → 按蓝图的 progression_model 决定去哪个节点。
+            # linear: +1 走到底；interleaved: 轮转复现，掌握度低的优先。
+            n_nodes = len(nodes)
+            # 确保 node_visits 长度对齐节点数（兼容旧房间/新建房间）
+            if len(room.node_visits) != n_nodes:
+                room.node_visits = [0] * n_nodes
+            room.node_visits[room.current_stage] += 1
+
+            progression = ProgressionModel(bp.get("progression_model", "linear"))
+            # 各节点掌握度：取该节点 keywords 的 bkt 均值（无则 0）
+            mastery = []
+            for node_raw in nodes:
+                kws = node_raw.get("keywords", []) or []
+                vals = [room.bkt_scores.get(k, 0.0) for k in kws]
+                mastery.append(sum(vals) / len(vals) if vals else 0.0)
+
+            nxt_idx, all_done = next_node_index(
+                progression,
+                current_idx=room.current_stage,
+                total_nodes=n_nodes,
+                visits=room.node_visits,
+                mastery=mastery,
+            )
             room.current_learning_stage = LearningStage.CONCEPT
             room.retry_count = 0
-            if room.current_stage >= len(nodes):
+            if all_done:
+                room.current_stage = n_nodes
                 room.status = RoomStatus.COMPLETED
+            else:
+                room.current_stage = nxt_idx
 
         self.fs.save_room_state(room_id, room.model_dump())
 

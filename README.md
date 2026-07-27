@@ -14,7 +14,22 @@
 
 ## 状态
 
-**Phase 0** — 协议定义阶段。正在定义 domain.config schema、component.json 规范、教学法状态机伪代码。
+**Phase 1（琥珀）** — 教学内核成形中。已落地：教学法状态机、BKT、事件驱动 Agent、Test Harness，以及**领域异质性推进模型**（见下）。
+
+### 领域异质性：一套内核，多种学习节奏
+
+不同学科的知识结构天然不同，教学推进方式也应不同。Agora 用蓝图里两个声明字段表达这种差异，**同一套状态机读不同蓝图即走出不同节奏**，无需为每个领域改代码：
+
+| 字段 | 取值 | 含义 |
+|------|------|------|
+| `knowledge_structure` | `layered` / `narrative` / `spiral` / `immersion` | 领域的知识组织方式（层垒 / 叙事网 / 螺旋 / 浸泡） |
+| `progression_model` | `linear` / `interleaved` / `iterative` / `networked` | 节点间如何推进 |
+
+已实证（`tests/exp_progression.py`）：
+- **微积分**（layered / linear）→ 极限→导数→积分，**线性 3 步、掌握才解锁、不回头**。
+- **英语口语**（immersion / interleaved）→ 三主题**轮转复现**（9 步），按掌握度插空复习，全部达阈值才结课。
+
+设计原则：领域差异由**蓝图声明字段**吸收，而非交给 LLM 即兴生成教学流程——LLM 只做它可靠的「领域→结构类型」分类，不做它不可靠的「从零发明教学法」。默认 `layered/linear` 保证旧蓝图向后兼容。
 
 ## 快速入口
 

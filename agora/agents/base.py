@@ -69,6 +69,7 @@ class Action:
     tool_name: str = ""             # 工具名称
     tool_args: dict = field(default_factory=dict)
     reasoning: str = ""             # 内部推理（verbose 模式展示）
+    role: str = ""                  # 发起该行动的 agent 角色（architect/coach/companion）
 
 
 @dataclass

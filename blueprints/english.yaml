@@ -1,6 +1,8 @@
 # 英语口语入门 Blueprint
 domain: "英语口语入门"
 description: "从日常对话出发，建立开口说英语的自信"
+knowledge_structure: "immersion"    # 浸泡式：高频复现+技能自动化，无严格前置
+progression_model: "interleaved"    # 交替：三个主题轮转复现，按掌握度插空复习
 pedagogy_flow:
   - stage: "自我介绍"
     fixed_content: "参考: ESL Pod 自我介绍系列"

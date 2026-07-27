@@ -1,6 +1,8 @@
 # 微积分入门 Blueprint
 domain: "微积分入门"
 description: "从极限概念出发，理解微分和积分的基本思想"
+knowledge_structure: "layered"      # 层垒式：极限→导数→积分，严格前置依赖
+progression_model: "linear"         # 线性：掌握当前才解锁下一个
 pedagogy_flow:
   - stage: "极限概念"
     fixed_content: "3Blue1Brown 微积分系列 P1；教材 Chapter 1"

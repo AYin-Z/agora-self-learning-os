@@ -103,6 +103,8 @@ class MessageBus:
                 continue  # Agent 还在思考/等待
 
             # 5. 处理 Action
+            # 标记该 action 由哪个 agent 发起，供下游按角色区分（architect/coach/companion）
+            action.role = agent.role.value
             if action.type == "speak":
                 all_actions.append(action)
                 speech_event = Event(
