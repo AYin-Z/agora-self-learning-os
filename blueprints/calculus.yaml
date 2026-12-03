@@ -5,6 +5,7 @@ knowledge_structure: "layered"      # 层垒式：极限→导数→积分，严
 progression_model: "linear"         # 线性：掌握当前才解锁下一个
 pedagogy_flow:
   - stage: "极限概念"
+    knowledge_type: "concept"         # 概念理解：Feynman 式解释由 mastery_assess 定性门控
     fixed_content: "3Blue1Brown 微积分系列 P1；教材 Chapter 1"
     interaction_mode: "whiteboard"
     keywords: ["极限", "趋近", "ε-δ"]
@@ -13,6 +14,7 @@ pedagogy_flow:
       - 掌握用极限描述函数行为
 
   - stage: "导数入门"
+    knowledge_type: "procedure"       # 含基本求导法则：计算程序用 evaluate_answer 定量门控
     fixed_content: "3Blue1Brown P2-P3；教材 Chapter 2"
     interaction_mode: "whiteboard"
     keywords: ["导数", "切线", "变化率"]
@@ -21,6 +23,7 @@ pedagogy_flow:
       - 掌握基本求导法则
 
   - stage: "积分思想"
+    knowledge_type: "concept"         # 概念理解：微积分基本定理的思想，定性门控
     fixed_content: "3Blue1Brown P7-P8；教材 Chapter 4"
     interaction_mode: "whiteboard"
     keywords: ["积分", "面积", "微积分基本定理"]

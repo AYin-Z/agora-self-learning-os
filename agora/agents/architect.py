@@ -47,7 +47,7 @@ class ArchitectAgent(Agent):
 学习目标：{'、'.join(node.get('objectives', []))}
 推荐资料：{node.get('fixed_content', '无')}
 阶段：{node.get('stage', '未知')}（{context.get('current_stage_index', 0) + 1}/{context.get('total_stages', 1)}）
-"""
+""" + self._framework_block(context)
 
     def _build_context_message(self, context: dict) -> Optional[dict]:
         sm = context.get("state_machine", {})

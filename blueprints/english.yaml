@@ -5,6 +5,7 @@ knowledge_structure: "immersion"    # 浸泡式：高频复现+技能自动化�
 progression_model: "interleaved"    # 交替：三个主题轮转复现，按掌握度插空复习
 pedagogy_flow:
   - stage: "自我介绍"
+    knowledge_type: "memory"          # 高频记忆：greeting/name/hobby，短间隔反复复现
     fixed_content: "参考: ESL Pod 自我介绍系列"
     interaction_mode: "voice"
     keywords: ["greeting", "name", "hobby"]
@@ -13,6 +14,7 @@ pedagogy_flow:
       - 掌握基本问候语
 
   - stage: "日常对话"
+    knowledge_type: "memory"          # 高频记忆：购物/食物/问路高频表达
     fixed_content: "参考: BBC Learning English"
     interaction_mode: "voice"
     keywords: ["shopping", "food", "direction"]
@@ -21,6 +23,7 @@ pedagogy_flow:
       - 学会问路和指路
 
   - stage: "表达观点"
+    knowledge_type: "procedure"       # 观点表达：agree/disagree 的结构化句型套路
     fixed_content: "参考: TED-Ed 演讲技巧"
     interaction_mode: "voice"
     keywords: ["opinion", "agree", "disagree"]

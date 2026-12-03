@@ -89,6 +89,28 @@ def create_room(req: CreateRoomRequest):
         return {"success": False, "error": str(e)}
 
 
+@app.get("/api/rooms/{room_id}/memory")
+def get_memory(room_id: str):
+    """三层记忆：L2 节点摘要 + L3 学习者画像（文件式可审计）"""
+    from agora.kernel.memory import MemoryStore
+    store = MemoryStore(steward.fs, room_id)
+    try:
+        l2 = store.read_l2()
+        profile = store.read_profile()
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+    return {"success": True, "l2": l2, "profile": profile}
+
+
+@app.get("/api/rooms/{room_id}/framework")
+def get_framework(room_id: str):
+    """方法论框架全量详情（阶段协议 / 领域指南 / 学习者状态 / 偏离历史）"""
+    fw = steward.get_framework(room_id)
+    if not fw:
+        return {"success": False, "error": "房间不存在或已完成"}
+    return {"success": True, "framework": fw}
+
+
 @app.get("/api/rooms/{room_id}")
 def get_room(room_id: str):
     """获取房间状态"""

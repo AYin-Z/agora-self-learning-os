@@ -59,6 +59,75 @@ def evaluate_answer_handler(student_answer: str, expected_concepts: list) -> dic
         return {"correctness": score, "found": found, "missing": missing, "hint": f"部分正确，缺少：{', '.join(missing)}"}
 
 
+def mastery_assess_handler(explanation: str, concept: str) -> dict:
+    """
+    定性门控：评估学习者对概念的解释质量（Feynman 式）。
+
+    与 evaluate_answer（定量门控，MEMORY/PROCEDURE 节点用）并存：
+    CONCEPT/DESIGN 节点由助教优先调用本工具，判断「学习者能否用自己的话
+    讲清楚概念」，而非机械核对关键词。
+
+    当前为确定性 stub：用概念关键词命中率近似解释质量（命中 ≥ 一半 →
+    correctness ≥ 0.8）。Phase 2 将替换为 LLM-as-judge（把 explanation 与
+    concept 交给判分模型，输出 {correctness, quality, feedback}）。
+
+    Returns:
+        {correctness: 0-1, quality: high|medium|low, feedback: str,
+         found: list, missing: list}
+    """
+    import re
+    explanation = (explanation or "").strip()
+    concept = (concept or "").strip()
+    # 从 concept 参数切出关键词（兼容逗号/顿号/空格分隔，如 "极限、趋近、ε-δ"）
+    concepts = [c for c in re.split(r"[,，、\s]+", concept) if c]
+
+    if not concepts:
+        # 无关键词可核对：退化为「解释篇幅」启发（极简兜底，正常蓝图都有关键词）
+        correctness = round(min(1.0, len(explanation) / 60.0), 3) if explanation else 0.0
+        quality = "high" if correctness >= 0.8 else ("medium" if correctness >= 0.5 else "low")
+        feedback = "解释较完整。" if quality == "high" else (
+            "解释不够，请用自己的话更完整地说明这个概念的来龙去脉。"
+        )
+        return {
+            "correctness": correctness, "quality": quality,
+            "feedback": feedback, "found": [], "missing": [],
+        }
+
+    expl_lower = explanation.lower()
+    found = [c for c in concepts if c.lower() in expl_lower]
+    missing = [c for c in concepts if c.lower() not in expl_lower]
+    hit_rate = len(found) / len(concepts)
+
+    # 解释过短（不成句）直接降档：一句话回答不算「解释清楚」
+    if len(explanation) < 10:
+        return {
+            "correctness": round(min(0.4, hit_rate * 0.4), 3),
+            "quality": "low",
+            "feedback": "解释过短，请用完整的句子、用自己的话讲清楚这个概念的来龙去脉。",
+            "found": found, "missing": missing,
+        }
+
+    # 关键词命中率 → correctness：命中 ≥ 一半 → 0.8 以上；全命中 → 1.0
+    if hit_rate >= 0.5:
+        correctness = 0.8 + 0.2 * (hit_rate - 0.5) / 0.5
+    else:
+        correctness = 0.8 * hit_rate / 0.5
+    correctness = round(min(1.0, max(0.0, correctness)), 3)
+
+    quality = "high" if correctness >= 0.8 else ("medium" if correctness >= 0.5 else "low")
+    if quality == "high":
+        feedback = "解释抓住了概念核心，可以推进。"
+    elif quality == "medium":
+        feedback = f"解释部分到位，还缺少：{'、'.join(missing[:3])}。请再试着用自己的话讲清楚。"
+    else:
+        feedback = f"解释偏离或过于简略，漏掉了：{'、'.join(missing[:3])}。回到概念讲解重新建立理解。"
+
+    return {
+        "correctness": correctness, "quality": quality,
+        "feedback": feedback, "found": found, "missing": missing,
+    }
+
+
 def decompose_problem_handler(problem: str, concepts: list) -> dict:
     """将复杂问题拆解为子步骤"""
     if not concepts:
@@ -92,6 +161,24 @@ def analyze_emotion_handler(user_message: str, retry_count: int) -> dict:
         return {"emotion": "neutral", "confidence": 0.6, "suggestion": "正常教学"}
 
 
+# ── 框架工具（方法论框架服务提供） ──
+
+def report_deviation_handler(reason: str, target: str = "") -> dict:
+    """
+    向 OS 报告教学流程偏离。
+
+    框架默认按推荐阶段行动；如模型判断学习者需要偏离推荐流程
+    （例如回到例题复习、提前进入总结），必须调用本工具说明原因，
+    OS 记录后由状态机决定是否真正调整。
+    """
+    return {
+        "recorded": True,
+        "reason": reason,
+        "target": target,
+        "guidance": "偏离已记录。你可以按你的计划行动，OS 会评估本次偏离是否合理。",
+    }
+
+
 # ── 工具注册表 ──
 
 ARCHITECT_TOOLS = [
@@ -123,6 +210,19 @@ ARCHITECT_TOOLS = [
         handler=summarize_stage_handler,
     ),
     Tool(
+        name="report_deviation",
+        description="向 OS 报告教学流程偏离（先说明原因，再按你的计划行动）",
+        parameters={
+            "type": "object",
+            "properties": {
+                "reason": {"type": "string", "description": "偏离原因（必填）"},
+                "target": {"type": "string", "description": "期望调整: reteach_concept / reteach_example / advance / stay"},
+            },
+            "required": ["reason"],
+        },
+        handler=report_deviation_handler,
+    ),
+    Tool(
         name="update_blueprint",
         description="动态调整学习路径",
         parameters={
@@ -140,7 +240,7 @@ ARCHITECT_TOOLS = [
 COACH_TOOLS = [
     Tool(
         name="evaluate_answer",
-        description="评估学生回答的正确性和完整性",
+        description="评估学生回答的正确性和完整性（MEMORY/PROCEDURE 节点的定量门控）",
         parameters={
             "type": "object",
             "properties": {
@@ -150,6 +250,32 @@ COACH_TOOLS = [
             "required": ["student_answer", "expected_concepts"],
         },
         handler=evaluate_answer_handler,
+    ),
+    Tool(
+        name="mastery_assess",
+        description="定性门控：评估学习者对概念的解释质量（Feynman 式，CONCEPT/DESIGN 节点用）。返回 correctness/quality/feedback",
+        parameters={
+            "type": "object",
+            "properties": {
+                "explanation": {"type": "string", "description": "学习者对概念的解释（用自己的话，Feynman 式）"},
+                "concept": {"type": "string", "description": "要评估的概念（可含多个关键词，用逗号/顿号分隔）"},
+            },
+            "required": ["explanation", "concept"],
+        },
+        handler=mastery_assess_handler,
+    ),
+    Tool(
+        name="report_deviation",
+        description="向 OS 报告教学流程偏离（先说明原因，再按你的计划行动）",
+        parameters={
+            "type": "object",
+            "properties": {
+                "reason": {"type": "string", "description": "偏离原因（必填）"},
+                "target": {"type": "string", "description": "期望调整: reteach_concept / reteach_example / advance / stay"},
+            },
+            "required": ["reason"],
+        },
+        handler=report_deviation_handler,
     ),
     Tool(
         name="decompose_problem",

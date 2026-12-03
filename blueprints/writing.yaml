@@ -3,6 +3,7 @@ domain: "学术写作入门"
 description: "掌握学术论文的基本结构、论证逻辑与写作规范"
 pedagogy_flow:
   - stage: "选题与问题意识"
+    knowledge_type: "design"          # 设计型：研究问题提炼，定性门控 + 长间隔
     fixed_content: "参考: 《研究是一门艺术》第1-3章"
     interaction_mode: "text"
     keywords: ["选题", "研究问题", "文献综述"]
@@ -11,6 +12,7 @@ pedagogy_flow:
       - 理解一个好的研究问题的特征
 
   - stage: "论证结构"
+    knowledge_type: "design"          # 设计型：论点-论据-论证的组织设计
     fixed_content: "参考: 《金字塔原理》"
     interaction_mode: "text"
     keywords: ["论点", "论据", "逻辑链", "MECE"]
@@ -19,6 +21,7 @@ pedagogy_flow:
       - 学会用 MECE 原则组织观点
 
   - stage: "写作与修改"
+    knowledge_type: "design"          # 设计型：大纲→初稿→修改的创作流程
     fixed_content: "参考: 《风格的要素》"
     interaction_mode: "text"
     keywords: ["大纲", "初稿", "修改", "引用"]

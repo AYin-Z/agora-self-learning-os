@@ -115,6 +115,20 @@ class AgoraFS:
                 pass
         return list(reversed(entries))
 
+    # ── Memory（三层记忆 L1/L2/L3） ──
+
+    def memory_dir(self, room_id: str) -> Path:
+        """房间记忆根目录（三层记忆的容器）。
+
+        由 agora/kernel/memory.py 的 MemoryStore 使用，从本目录派生三个子目录：
+        - memory/L1/ —— L1 事件流（指针可选，实际直接复用 history/）
+        - memory/L2/ —— 按教学节点组织的 L2 事实摘要（引用 L1 文件名）
+        - memory/L3/ —— 跨 L2 综合的学习者画像 profile.md
+
+        只新增本方法，不改动任何已有方法的行为。
+        """
+        return self.room_dir(room_id) / "memory"
+
     # ── Blueprints catalog ──
 
     def list_templates(self, catalog_dir: Path) -> list[dict]:

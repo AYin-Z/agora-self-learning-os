@@ -68,6 +68,7 @@ class Action:
     content: str = ""               # 发言内容
     tool_name: str = ""             # 工具名称
     tool_args: dict = field(default_factory=dict)
+    tool_result: dict = field(default_factory=dict)  # 工具调用结果（P0-①：从 Event.metadata 提升到 Action）
     reasoning: str = ""             # 内部推理（verbose 模式展示）
     role: str = ""                  # 发起该行动的 agent 角色（architect/coach/companion）
 
@@ -138,6 +139,9 @@ class Agent:
         self.pending_events: list[Event] = []
         self.current_context: dict = {}
         self.turn_count = 0
+        self.last_tool_result: dict = {}  # 最近一次工具调用结果（P0-②：供 fallback 在第二轮读取）
+        self._api_transcript: list[dict] = []  # 回合内真实 API 往返消息（含 reasoning_content / tool 消息，思考模式防 400）
+        self.last_deviation_report: Optional[dict] = None  # 本回合模型报告的框架偏离（report_deviation 工具触发）
 
         # 注册在 Bus 上（由 Bus 设置）
         self.bus: Optional["MessageBus"] = None
@@ -182,6 +186,8 @@ class Agent:
         self.state = AgentState.IDLE
         self.pending_events.clear()
         self.turn_count = 0
+        self._api_transcript.clear()
+        self.last_deviation_report = None
 
     # ── 内部循环步骤 ──
 
@@ -213,8 +219,12 @@ class Agent:
         self.state = AgentState.THINKING
         return None  # 思考阶段不返回 Action
 
-    def _think(self) -> Action:
-        """思考阶段：分析上下文，做出决策"""
+    def _think(self, skip_exit: bool = False) -> Action:
+        """思考阶段：分析上下文，做出决策
+
+        skip_exit=True：工具结果处理后的续思（agent 本轮还没发过言，
+        不能被 exit_condition 掐死——例如主教调完 search_knowledge 后必须能补上讲解）。
+        """
         self.turn_count += 1
 
         # 检查是否超过本轮最大轮次
@@ -223,7 +233,7 @@ class Agent:
             return Action(type="done", reasoning="max turns reached")
 
         # 检查 exit condition
-        if self._exit_condition():
+        if not skip_exit and self._exit_condition():
             self.state = AgentState.DONE
             return Action(type="done", reasoning="exit condition met")
 
@@ -233,16 +243,8 @@ class Agent:
         # 有 LLM → 真实调用
         if self.llm and self.llm.config.provider != "mock":
             action = self._llm_think(context)
-            if action.type == "tool_call":
-                self.state = AgentState.WAITING
-                result = self._execute_tool(action.tool_name, action.tool_args)
-                self.pending_events.append(Event(
-                    type=EventType.TOOL_RESULT,
-                    source=self.role.value,
-                    content=json.dumps(result, ensure_ascii=False),
-                    metadata={"tool": action.tool_name, "result": result},
-                ))
-            else:
+            # _llm_think 内部已处理 tool_call 的执行和状态设置，这里只需处理非 tool_call
+            if action.type != "tool_call":
                 self.state = AgentState.DONE  # 发言/done后本轮完成
             return action
 
@@ -252,6 +254,9 @@ class Agent:
             self.state = AgentState.DONE  # 发言后本轮完成
         elif action.type == "tool_call":
             result = self._execute_tool(action.tool_name, action.tool_args)
+            # P0-①: 将工具结果同时附着到 Action 和 Agent 实例
+            action.tool_result = result if isinstance(result, dict) else {"raw": result}
+            self.last_tool_result = action.tool_result
             self.pending_events.append(Event(
                 type=EventType.TOOL_RESULT,
                 source=self.role.value,
@@ -269,17 +274,37 @@ class Agent:
         self.pending_events = [e for e in self.pending_events if e.type != EventType.TOOL_RESULT]
 
         if tool_events:
-            self.memory.add("system", f"[工具结果] {tool_events[0].content[:500]}")
+            for ev in tool_events:
+                self.memory.add("system", f"[工具结果] {ev.content[:500]}")
 
         self.state = AgentState.THINKING
-        return self._think()  # 重新思考
+        return self._think(skip_exit=True)  # 重新思考（工具结果后续思不受 exit_condition 限制）
 
     # ── LLM 调用 ──
 
     def _llm_think(self, context: dict) -> Action:
         """通过 LLM 决策"""
         messages = [{"role": "system", "content": self._build_system_prompt(context)}]
-        messages += self.memory.recent(15)
+
+        if self._api_transcript:
+            # 回合内已有真实 API 往返（如工具调用后继续思考）：
+            # DeepSeek 思考模式 + tools 要求完整回传 reasoning_content 与 tool 消息，
+            # 否则 API 返回 400。因此原样带上 transcript，再追加上一轮之后新进的记忆
+            # （如其他 Agent 的发言），保持教学上下文不丢。
+            messages += list(self._api_transcript)
+            mem = self.memory.recent(15)
+            transcript_roles = [m.get("role") for m in self._api_transcript]
+            seen_user = transcript_roles.count("user")
+            extra = []
+            for m in mem:
+                if m.get("role") == "user":
+                    if seen_user > 0:
+                        seen_user -= 1
+                        continue
+                extra.append(m)
+            messages += extra
+        else:
+            messages += self.memory.recent(15)
 
         context_msg = self._build_context_message(context)
         if context_msg:
@@ -294,23 +319,104 @@ class Agent:
                 temperature=self.temperature,
             )
             msg = response.choices[0].message
+            # 记录真实往返消息（含 thinking 的 reasoning_content），供后续调用回传
+            self._api_transcript.append(self._serialize_api_message(msg))
 
             if hasattr(msg, 'tool_calls') and msg.tool_calls:
-                tc = msg.tool_calls[0]
-                return Action(
+                # LLM 可能一次返回多个 tool_calls（思考模式下常见）：全部执行，
+                # 且每个 tool_call_id 都要有一条 tool 消息回传，否则 API 400。
+                tcs = msg.tool_calls
+                results = []
+                for tc in tcs:
+                    result = self._execute_tool(tc.function.name, json.loads(tc.function.arguments))
+                    result = result if isinstance(result, dict) else {"raw": result}
+                    results.append(result)
+                    self._api_transcript.append({
+                        "role": "tool",
+                        "tool_call_id": getattr(tc, "id", f"call_{len(results) - 1}"),
+                        "content": json.dumps(result, ensure_ascii=False),
+                    })
+
+                # 首个调用作为本回合的 Action（bus 单工具流），其余结果已进 transcript，
+                # 同样以 TOOL_RESULT 事件喂给后续思考
+                tc0 = tcs[0]
+                action = Action(
                     type="tool_call",
-                    tool_name=tc.function.name,
-                    tool_args=json.loads(tc.function.arguments),
-                    reasoning=msg.content or "",
+                    tool_name=tc0.function.name,
+                    tool_args=json.loads(tc0.function.arguments),
+                    reasoning=(getattr(msg, "reasoning_content", None) or msg.content or "")[:600],
                 )
+                action.tool_result = results[0]
+                self.last_tool_result = results[0]
+                for i, (tc, result) in enumerate(zip(tcs, results)):
+                    self.pending_events.append(Event(
+                        type=EventType.TOOL_RESULT,
+                        source=self.role.value,
+                        content=json.dumps(result, ensure_ascii=False),
+                        metadata={"tool": tc.function.name, "result": result, "call_index": i},
+                    ))
+                self.state = AgentState.WAITING
+                return action
             elif msg.content:
-                return Action(type="speak", content=msg.content, reasoning="LLM response")
+                return Action(type="speak", content=msg.content,
+                              reasoning=(getattr(msg, "reasoning_content", None) or "LLM response")[:600])
             else:
                 return self._fallback_think(context)
         except Exception as e:
             if self.verbose:
                 print(f"[{self.role}] LLM error: {e}")
-            return self._fallback_think(context)
+            action = self._fallback_think(context)
+            # P1-fix: LLM 异常回退到 fallback 时，如果 fallback 返回 tool_call，
+            # 必须像非 LLM 路径一样执行工具（否则 tool_result 为空 {}，恒判定 correctness=1.0）
+            if action.type == "tool_call":
+                result = self._execute_tool(action.tool_name, action.tool_args)
+                action.tool_result = result if isinstance(result, dict) else {"raw": result}
+                self.last_tool_result = action.tool_result
+                self.pending_events.append(Event(
+                    type=EventType.TOOL_RESULT,
+                    source=self.role.value,
+                    content=json.dumps(result, ensure_ascii=False),
+                    metadata={"tool": action.tool_name, "result": result},
+                ))
+                self.state = AgentState.WAITING
+            return action
+
+    @staticmethod
+    def _serialize_api_message(msg) -> dict:
+        """把 SDK 返回的 assistant 消息归一化为可回传 API 的 dict。
+
+        保留 role / content / reasoning_content / tool_calls 四个字段，
+        丢掉 SDK 包装出的多余字段（如 None 的 function_call）。
+        """
+        if hasattr(msg, "model_dump"):
+            raw = msg.model_dump()
+        else:
+            raw = {"role": "assistant", "content": getattr(msg, "content", None)}
+            if getattr(msg, "reasoning_content", None):
+                raw["reasoning_content"] = msg.reasoning_content
+            if getattr(msg, "tool_calls", None):
+                raw["tool_calls"] = [
+                    {
+                        "id": getattr(tc, "id", f"call_{i}"),
+                        "type": "function",
+                        "function": {"name": tc.function.name, "arguments": tc.function.arguments},
+                    }
+                    for i, tc in enumerate(msg.tool_calls)
+                ]
+        keep = {"role", "content", "reasoning_content", "tool_calls"}
+        out = {k: v for k, v in raw.items() if k in keep and v is not None}
+        # 归一化 tool_calls 条目，只留 API 契约字段
+        if out.get("tool_calls"):
+            norm = []
+            for i, tc in enumerate(out["tool_calls"]):
+                fn = tc.get("function", {})
+                norm.append({
+                    "id": tc.get("id", f"call_{i}"),
+                    "type": "function",
+                    "function": {"name": fn.get("name", ""), "arguments": fn.get("arguments", "")},
+                })
+            out["tool_calls"] = norm
+        return out
 
     # ── 子类可覆盖的钩子 ──
 
@@ -354,7 +460,23 @@ class Agent:
         for t in self.tools:
             if t.name == name:
                 try:
-                    return t.handler(**args)
+                    result = t.handler(**args)
                 except Exception as e:
-                    return {"error": str(e)}
+                    result = {"error": str(e)}
+                # 框架工具副作用：report_deviation 记录偏离（供 steward 收集与应用）
+                if name == "report_deviation":
+                    self.last_deviation_report = {
+                        "agent": self.role.value,
+                        "reason": args.get("reason", ""),
+                        "target": args.get("target", ""),
+                        "ack": result.get("recorded", False),
+                    }
+                return result
         return {"error": f"tool '{name}' not found"}
+
+    def _framework_block(self, context: dict) -> str:
+        """方法论框架块：OS 提供的教学法片段，注入 system prompt。"""
+        fw = context.get("framework")
+        if not fw:
+            return ""
+        return "\n\n" + fw

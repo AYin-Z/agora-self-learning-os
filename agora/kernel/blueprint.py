@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Optional
 from agora.models import (
     Blueprint, BlueprintNode, InteractionMode,
-    KnowledgeStructure, ProgressionModel,
+    KnowledgeStructure, KnowledgeType, ProgressionModel,
 )
 
 
@@ -13,6 +13,7 @@ from agora.models import (
 VALID_MODES = {m.value for m in InteractionMode}
 VALID_KNOWLEDGE_STRUCTURES = {k.value for k in KnowledgeStructure}
 VALID_PROGRESSION_MODELS = {p.value for p in ProgressionModel}
+VALID_KNOWLEDGE_TYPES = {k.value for k in KnowledgeType}
 
 # 必须的 top-level 字段
 REQUIRED_FIELDS = {"domain", "pedagogy_flow"}
@@ -61,6 +62,13 @@ def validate_blueprint(raw: dict) -> Blueprint:
             mode = node.get("interaction_mode", "text")
             if mode not in VALID_MODES:
                 errors.append(f"pedagogy_flow[{i}].interaction_mode='{mode}' 无效，有效值: {VALID_MODES}")
+            # 校验可选的 knowledge_type（缺省合法，默认 concept）
+            kt = node.get("knowledge_type")
+            if kt is not None and kt not in VALID_KNOWLEDGE_TYPES:
+                errors.append(
+                    f"pedagogy_flow[{i}].knowledge_type='{kt}' 无效，"
+                    f"有效值: {sorted(VALID_KNOWLEDGE_TYPES)}"
+                )
 
     # 校验领域异质性声明（可选字段，缺省合法）
     ks = raw.get("knowledge_structure")
@@ -82,6 +90,8 @@ def validate_blueprint(raw: dict) -> Blueprint:
             interaction_mode=node.get("interaction_mode", "text"),
             keywords=node.get("keywords", []),
             objectives=node.get("objectives", []),
+            # 可选字段，缺省由模型默认值兜底（concept）
+            knowledge_type=node.get("knowledge_type", "concept"),
         ))
 
     guardrails = {**DEFAULT_GUARDRAILS, **raw.get("guardrails", {})}

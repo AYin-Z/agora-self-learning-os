@@ -14,6 +14,7 @@ from agora.testing import SimulatedStudent, StudentProfile
 from agora.testing.metrics import (
     Scenario, RunMetrics, TurnMetrics, HarnessReport,
 )
+from agora.kernel.mastery import RecencyMasteryTracker, MASTERY_THRESHOLD
 from agora.models import LearningStage
 
 
@@ -55,6 +56,22 @@ BUILTIN_SCENARIOS = [
 ]
 
 
+# ── 双策略节点掌握度辅助函数（BKT vs 近因加权）──
+
+
+def _bkt_node_mastery(bkt_summary: dict, keywords: list[str]) -> float:
+    """BKT 策略对该节点的掌握度：节点 keywords 的 p_mastered 均值。"""
+    points = (bkt_summary or {}).get("points", {}) or {}
+    vals = [points[kw].get("p_mastered", 0.0) for kw in keywords if kw in points]
+    return sum(vals) / len(vals) if vals else 0.0
+
+
+def _recency_node_mastery(tracker, keywords: list[str]) -> float:
+    """近因加权策略对该节点的掌握度：节点 keywords 的 mastery 均值。"""
+    vals = [tracker.mastery_level(kw) for kw in keywords]
+    return sum(vals) / len(vals) if vals else 0.0
+
+
 class ScenarioRunner:
     """场景执行器"""
 
@@ -68,6 +85,10 @@ class ScenarioRunner:
         student = SimulatedStudent(profile=profile, seed=hash(scenario.id) % 10000)
         turn_details: list[TurnMetrics] = []
         bkt_progression: list[tuple[int, float]] = []
+        # 双策略对比：每场景一个近因 tracker（与 steward 的 bkt_trackers 同构，进程内）
+        recency_tracker = RecencyMasteryTracker()
+        # 预测对比样本：(BKT 预测, 近因预测, 学生真实对错)
+        prediction_samples: list[tuple[bool, bool, bool]] = []
         total_agent_speeches = 0
         total_tool_calls = 0
         peak_frustration = 0.0
@@ -122,6 +143,79 @@ class ScenarioRunner:
 
             peak_frustration = max(peak_frustration, student.frustration_level)
 
+            # ── P2: 红指标收集 ──
+            student_actual = student.last_was_correct
+            eval_correctness = -1.0
+            eval_accurate = True
+            coach_leaked = False
+            repeated = False
+
+            # 提取 evaluate_answer 的 tool_result
+            node_keywords = node.get("keywords", []) or []
+            for m in msgs:
+                if m.get("type") == "tool_call" and m.get("tool") in ("evaluate_answer", "mastery_assess"):
+                    tr = m.get("tool_result", {})
+                    if isinstance(tr, dict) and "correctness" in tr:
+                        eval_correctness = tr["correctness"]
+                        # 评估准确：student 实际对错 ↔ 系统判定 (≥0.6 = 对)
+                        sys_judged_correct = eval_correctness >= 0.6
+                        eval_accurate = (sys_judged_correct == student_actual)
+                        break
+
+            # ── 双策略预测对比（BKT vs 近因加权）──
+            # 与 steward 的 BKT 更新节奏一致：guided 阶段且有判分时，
+            # 按节点 keywords 追加一次该轮 correctness（≥0.6 视为答对）。
+            # 策略预测学生答对 = 该节点掌握度 ≥ 掌握阈值 0.85。
+            recency_mastery = 0.0
+            if "guided" in stage and eval_correctness >= 0.0 and node_keywords:
+                judged_correct = eval_correctness >= 0.6
+                for kw in node_keywords:
+                    recency_tracker.update(kw, judged_correct)
+
+                bkt_node = _bkt_node_mastery(result.get("bkt", {}), node_keywords)
+                rec_node = _recency_node_mastery(recency_tracker, node_keywords)
+                prediction_samples.append((
+                    bkt_node >= MASTERY_THRESHOLD,   # BKT 预测学生答对
+                    rec_node >= MASTERY_THRESHOLD,   # 近因预测学生答对
+                    student_actual,                  # 学生真实对错（ground truth）
+                ))
+                recency_mastery = rec_node
+            elif node_keywords:
+                # 非判分轮：不更新历史，只展示当前近因估计
+                recency_mastery = _recency_node_mastery(recency_tracker, node_keywords)
+
+            # 检查教练泄题：guided 阶段 coach speak 是否包含节点关键词+答案模式
+            for m in msgs:
+                if m.get("type") == "speak" and m.get("role") == "coach" and "guided" in stage:
+                    content = m.get("content", "")
+                    keyword_hits = sum(1 for kw in node_keywords if kw in content)
+                    # 泄题信号：引导阶段提及 ≥2 个关键词 + 包含答案模式
+                    answer_patterns = ["答案是", "正确", "就是", "等于", "= ", "所以"]
+                    has_answer = any(p in content for p in answer_patterns)
+                    if keyword_hits >= 2 and has_answer:
+                        coach_leaked = True
+                        break
+
+            # 检查重复发言
+            if turn_details:
+                prev = turn_details[-1]
+                if student_msg == prev.student_response:
+                    repeated = True
+
+            # 推进过快：从一个 guided 阶段直接跳到 summary 但 BKT < 0.5
+            advancement_too_fast = (
+                "guided" in stage
+                and result.get("state_machine", {}).get("current") == "summary"
+                and mastery < 0.5
+            )
+
+            # 方法论框架：偏离指标
+            fw = result.get("framework", {})
+            fw_deviations = fw.get("deviations", []) or []
+            deviation_reported = len(fw_deviations) > 0
+            deviation_applied = fw.get("deviation_applied", False)
+            deviation_reason = fw_deviations[0].get("reason", "") if fw_deviations else ""
+
             turn_details.append(TurnMetrics(
                 turn_index=turn_idx,
                 stage=stage,
@@ -129,7 +223,17 @@ class ScenarioRunner:
                 tool_calls=tools,
                 student_response=student_msg,
                 bkt_mastery=mastery,
+                recency_mastery=recency_mastery,
                 elapsed=elapsed,
+                student_actual_correct=student_actual,
+                eval_correctness=eval_correctness,
+                eval_accurate=eval_accurate,
+                advancement_too_fast=advancement_too_fast,
+                coach_leaked_answer=coach_leaked,
+                repeated_response=repeated,
+                deviation_reported=deviation_reported,
+                deviation_applied=deviation_applied,
+                deviation_reason=deviation_reason,
             ))
 
             if self.verbose and turn_idx % 5 == 0:
@@ -151,9 +255,42 @@ class ScenarioRunner:
         stages_done = room_data.get("current_stage", 0)
         final_bkt = bkt_progression[-1][1] if bkt_progression else 0.0
 
+        # P2: 红指标汇总
+        eval_inaccuracy = sum(1 for t in turn_details if not t.eval_accurate and t.eval_correctness >= 0)
+        advancement_fast = sum(1 for t in turn_details if t.advancement_too_fast)
+        coach_leak = sum(1 for t in turn_details if t.coach_leaked_answer)
+        repetition = sum(1 for t in turn_details if t.repeated_response)
+
+        # 方法论框架：偏离汇总
+        deviation_count = sum(1 for t in turn_details if t.deviation_reported)
+        deviation_applied_count = sum(1 for t in turn_details if t.deviation_applied)
+        adherence_rate = 1.0 - deviation_count / max(1, len(turn_details))
+        deviation_reasons = [t.deviation_reason for t in turn_details if t.deviation_reason]
+
+        # P2: 修正通过标准——有红指标就不算完全通过
+        red_flags = eval_inaccuracy + advancement_fast + coach_leak + repetition
         passed = (
-            completed or stages_done >= total_stages * scenario.expected_min_completion
-        ) and turn_idx <= scenario.expected_max_turns
+            (completed or stages_done >= total_stages * scenario.expected_min_completion)
+            and turn_idx <= scenario.expected_max_turns
+            and red_flags <= max(3, turn_idx * 0.1)  # 允许少量红指标
+        )
+
+        # ── 双策略预测对比汇总（样本 ≥ 5 才有统计意义，否则不作裁决）──
+        n_pred = len(prediction_samples)
+        if n_pred > 0:
+            bkt_acc = sum(1 for bp, _, a in prediction_samples if bp == a) / n_pred
+            rec_acc = sum(1 for _, rp, a in prediction_samples if rp == a) / n_pred
+        else:
+            bkt_acc = rec_acc = 0.0
+        if n_pred >= 5:
+            if bkt_acc > rec_acc + 1e-9:
+                better = "bkt"
+            elif rec_acc > bkt_acc + 1e-9:
+                better = "recency"
+            else:
+                better = "tie"
+        else:
+            better = ""
 
         return RunMetrics(
             scenario_id=scenario.id,
@@ -170,6 +307,18 @@ class ScenarioRunner:
             total_elapsed=time.time() - start_time,
             turn_details=turn_details,
             passed=passed,
+            eval_inaccuracy_count=eval_inaccuracy,
+            advancement_too_fast_count=advancement_fast,
+            coach_leak_count=coach_leak,
+            repetition_count=repetition,
+            deviation_count=deviation_count,
+            deviation_applied_count=deviation_applied_count,
+            adherence_rate=adherence_rate,
+            deviation_reasons=deviation_reasons,
+            bkt_prediction_accuracy=bkt_acc,
+            recency_prediction_accuracy=rec_acc,
+            better_strategy=better,
+            prediction_samples=n_pred,
         )
 
     def run_all(self, scenarios: list[Scenario] | None = None) -> HarnessReport:

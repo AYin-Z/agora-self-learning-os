@@ -126,7 +126,20 @@ class MessageBus:
             elif action.type == "tool_call":
                 all_actions.append(action)
                 # 工具调用后 Agent 继续持有 Token 处理结果
-                agent.step()  # process tool result → re-think
+                follow_up = agent.step()  # process tool result → re-think
+                if follow_up is not None and follow_up.type == "speak":
+                    follow_up.role = agent.role.value
+                    all_actions.append(follow_up)
+                    speech_event = Event(
+                        type=EventType.AGENT_SPEECH,
+                        source=agent.role.value,
+                        content=follow_up.content,
+                        metadata={"reasoning": follow_up.reasoning},
+                    )
+                    self.history.append(speech_event)
+                    for other_role, other_agent in self.agents.items():
+                        if other_role != agent.role:
+                            other_agent.on_event(speech_event)
 
             elif action.type == "done":
                 self.token.holder = None

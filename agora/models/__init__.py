@@ -41,6 +41,14 @@ class ProgressionModel(str, Enum):
     NETWORKED = "networked"      # 网状：按依赖/兴趣跳转，无固定顺序（叙事）
 
 
+class KnowledgeType(str, Enum):
+    """知识点类型 — 决定判分门控方式与间隔复习节奏（借鉴 DeepTutor）"""
+    MEMORY = "memory"            # 记忆型：高频复现（问候语、词汇），定量门控 + 短间隔
+    PROCEDURE = "procedure"      # 程序型：计算/操作步骤（求导、编程任务），定量门控
+    CONCEPT = "concept"          # 概念型：Feynman 式解释质量，定性门控（默认）
+    DESIGN = "design"            # 设计型：写作/方案创作，定性门控 + 长间隔
+
+
 class RoomStatus(str, Enum):
     ACTIVE = "active"
     PAUSED = "paused"
@@ -63,6 +71,7 @@ class BlueprintNode(BaseModel):
     stage: str                            # "极限概念"
     fixed_content: str = ""               # 官方必读内容
     interaction_mode: InteractionMode = InteractionMode.TEXT
+    knowledge_type: KnowledgeType = KnowledgeType.CONCEPT  # 知识类型（默认 concept，旧蓝图零改动兼容）
     keywords: list[str] = Field(default_factory=list)
     objectives: list[str] = Field(default_factory=list)
 
@@ -90,6 +99,7 @@ class Room(BaseModel):
     current_learning_stage: LearningStage = LearningStage.CONCEPT
     retry_count: int = 0
     node_visits: list[int] = Field(default_factory=list)  # 每个 pedagogy_flow 节点被访问次数（interleaved 推进用）
+    last_reviewed_days: list[int] = Field(default_factory=list)  # 每节点距上次复习的天数（间隔复习调度用，interleaved）
     bkt_scores: dict[str, float] = Field(default_factory=dict)  # 知识点→掌握概率
     created_at: str = Field(default_factory=lambda: datetime.now().isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now().isoformat())

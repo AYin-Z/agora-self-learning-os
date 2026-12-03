@@ -39,7 +39,7 @@ class CompanionAgent(Agent):
 
     def _build_system_prompt(self, context: dict) -> str:
         sm = context.get("state_machine", {})
-        return self.system_prompt + f"\n\n重试：{sm.get('retry_count', 0)}/3 | 高光：{self.highlight_count}次"
+        return self.system_prompt + f"\n\n重试：{sm.get('retry_count', 0)}/3 | 高光：{self.highlight_count}次" + self._framework_block(context)
 
     def _build_context_message(self, context: dict) -> Optional[dict]:
         sm = context.get("state_machine", {})

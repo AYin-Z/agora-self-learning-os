@@ -3,14 +3,19 @@ domain: "大学物理 · 力学基础"
 description: "从牛顿定律出发，理解力、运动、能量等核心概念"
 pedagogy_flow:
   - stage: "运动学"
+    knowledge_type: "concept"         # 物理概念：位移/速度/加速度定义
     fixed_content: "教材《大学物理》第1章；PhET 仿真实验"
     interaction_mode: "whiteboard"
+    whiteboard:
+      scene: "projectile"        # 抛体运动仿真（前端白板默认场景）
+      params: { v0: 20, angle: 45 }
     keywords: ["位移", "速度", "加速度", "匀变速"]
     objectives:
       - 掌握位移、速度、加速度的定义
       - 能求解匀变速直线运动问题
 
   - stage: "牛顿定律"
+    knowledge_type: "concept"         # 物理概念：牛顿三定律的理解
     fixed_content: "教材第2章；Walter Lewin MIT 公开课"
     interaction_mode: "whiteboard"
     keywords: ["牛顿三定律", "力", "质量"]
@@ -19,6 +24,7 @@ pedagogy_flow:
       - 会画受力分析图
 
   - stage: "功与能"
+    knowledge_type: "procedure"       # 物理计算：应用机械能守恒定律解题
     fixed_content: "教材第3章"
     interaction_mode: "whiteboard"
     keywords: ["功", "动能", "势能", "机械能守恒"]

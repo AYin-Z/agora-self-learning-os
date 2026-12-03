@@ -99,6 +99,8 @@ class SimulatedStudent:
         self.total_turns = 0
         self.total_failures = 0
         self.frustration_level = 0.0
+        self.last_was_correct: bool = False  # P2: 暴露上一次回答的真实对错
+        self.last_correctness: float = 0.0   # P2: 上一次评估的连续值
 
     def respond(self, agent_message: str, stage: str = "concept") -> str:
         """
@@ -143,6 +145,10 @@ class SimulatedStudent:
             actual_correct = self.rng.random() < (b.correct_rate - frustration_penalty)
         else:
             actual_correct = False
+
+        # P2: 暴露真实对错供 Harness 使用
+        self.last_was_correct = actual_correct
+        self.last_correctness = 1.0 if actual_correct else 0.0
 
         if actual_correct:
             self.consecutive_successes += 1

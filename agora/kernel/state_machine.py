@@ -23,6 +23,8 @@ def next_node_index(
     total_nodes: int,
     visits: Optional[list[int]] = None,
     mastery: Optional[list[float]] = None,
+    days_since_last: Optional[list[int]] = None,
+    knowledge_types: Optional[list[str]] = None,
 ) -> tuple[int, bool]:
     """决定完成当前节点后，下一个该学哪个节点。
 
@@ -35,6 +37,10 @@ def next_node_index(
         total_nodes: 节点总数
         visits: 每个节点已被访问的次数（interleaved 用）
         mastery: 每个节点的掌握度 0-1（interleaved 按遗忘曲线插空复习用）
+        days_since_last: 每个节点距上次复习的天数（可选，interleaved 的
+            间隔复习感知用；缺省 None 时行为与旧版完全一致，向后兼容）
+        knowledge_types: 每个节点的知识类型（可选，配合 days_since_last
+            决定各节点的复习间隔；缺省按 CONCEPT 兜底）
 
     Returns:
         (下一个节点索引, 是否整体完成)
@@ -58,7 +64,42 @@ def next_node_index(
         )
         if done:
             return (total_nodes, True)
-        # 选下一个：掌握度最低的节点（并列时选访问次数最少的），实现轮转
+
+        # 间隔复习感知（借鉴 DeepTutor）：传入 days_since_last 时启用。
+        # 先过滤「已到期」的节点（is_due，按知识类型取间隔），
+        # 到期节点里选掌握度最低的；全部未到期则选最接近到期的
+        # （剩余天数最少），并列时按掌握度低/访问少兜底，保持轮转。
+        if days_since_last is not None:
+            from agora.kernel.scheduler import SpacedRepetitionScheduler
+            scheduler = SpacedRepetitionScheduler()
+            # 参数可能短于节点数：缺失部分按 0 处理（从未复习 → 立即到期）
+            kts = knowledge_types or [None] * total_nodes
+            dsl = days_since_last + [0] * max(0, total_nodes - len(days_since_last))
+
+            def _kt(i):
+                return kts[i] if i < len(kts) else None
+
+            due = [
+                i for i in range(total_nodes)
+                if scheduler.is_due(visits[i], dsl[i], _kt(i))
+            ]
+            if due:
+                # 到期节点里选掌握度最低的（并列时访问最少）
+                candidates = sorted(due, key=lambda i: (mastery[i], visits[i]))
+                return (candidates[0], False)
+
+            # 全部未到期：选剩余天数最少的（最接近到期）
+            def slack(i):
+                interval = scheduler.next_interval_days(visits[i], _kt(i))
+                return max(0, interval - dsl[i])
+
+            candidates = sorted(
+                range(total_nodes),
+                key=lambda i: (slack(i), mastery[i], visits[i]),
+            )
+            return (candidates[0], False)
+
+        # 无时间参数（旧调用方式）：选掌握度最低的节点（并列时选访问次数最少的），实现轮转
         candidates = sorted(
             range(total_nodes),
             key=lambda i: (mastery[i], visits[i]),

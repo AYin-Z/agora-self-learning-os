@@ -12,8 +12,33 @@ LLM 抽象层
 
 import os
 import json
+from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
+
+
+def _load_env_file():
+    """极简 .env 加载器（项目根目录），避免新增 python-dotenv 依赖。
+
+    规则：KEY=VALUE、# 注释、可带引号；已存在的环境变量优先，不覆盖。
+    模块导入时执行一次，因此 server.py / CLI / 测试脚本都能在读取
+    AGORA_LLM_* 之前拿到 .env 里的值。
+    """
+    env_path = Path(__file__).resolve().parent.parent.parent / ".env"
+    if not env_path.exists():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_env_file()
 
 
 @dataclass
@@ -24,6 +49,9 @@ class LLMConfig:
     base_url: str = ""
     temperature: float = 0.7
     max_tokens: int = 2048
+    # DeepSeek 思考模式（AGORA_LLM_THINKING=enabled/disabled，AGORA_LLM_REASONING_EFFORT=low/high/max）
+    thinking: str = ""           # "enabled" / "disabled" / ""（不设置）
+    reasoning_effort: str = ""   # "low" / "medium" / "high" / "xhigh" / "max" / ""
 
 
 class LLMClient:
@@ -67,6 +95,17 @@ class LLMClient:
         if tools:
             kwargs["tools"] = tools
             kwargs["tool_choice"] = "auto"
+
+        # DeepSeek 思考模式：thinking 走 extra_body，reasoning_effort 为顶层参数
+        # （OpenAI 原生 API 不认识这两个参数，仅在 deepseek provider 下透传）
+        if self.config.provider == "deepseek":
+            extra_body = {}
+            if self.config.thinking in ("enabled", "disabled"):
+                extra_body["thinking"] = {"type": self.config.thinking}
+            if extra_body:
+                kwargs["extra_body"] = extra_body
+            if self.config.reasoning_effort:
+                kwargs["reasoning_effort"] = self.config.reasoning_effort
 
         if self.config.provider == "deepseek":
             client = OpenAI(
@@ -140,6 +179,9 @@ class LLMClient:
 def create_llm(provider: str = "mock", model: str = "", **kwargs) -> LLMClient:
     """工厂函数：从环境变量 / 参数创建 LLM 客户端"""
     config = LLMConfig(provider=provider, model=model, **kwargs)
+    # 思考模式配置（deepseek 生效）
+    config.thinking = kwargs.get("thinking") or os.getenv("AGORA_LLM_THINKING", "")
+    config.reasoning_effort = kwargs.get("reasoning_effort") or os.getenv("AGORA_LLM_REASONING_EFFORT", "")
 
     if provider == "openai":
         config.api_key = kwargs.get("api_key") or os.getenv("OPENAI_API_KEY", "")
